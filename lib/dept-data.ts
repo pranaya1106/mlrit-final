@@ -443,7 +443,7 @@ export const DEPT_DATA: Record<string, DeptData> = {
       { name: 'Mrs. IVS. Haritha', role: 'Assistant Professor' },
       { name: 'Mrs. G. Anitha', role: 'Assistant Professor' },
       { name: 'Vemuri Nitin', role: 'Assistant Professor', specialization: 'Data Mining', photo: '/faculty/it/vemuri-nitin.jpg' },
-      { name: 'Mrs. Shruthi Patel', role: 'Assistant Professor', photo: '/faculty/it/shruthi-patel.jpg' },
+      { name: 'Mrs. Shruti Patil', role: 'Assistant Professor', photo: '/faculty/it/shruthi-patel.jpg' },
       { name: 'Mr. D. Sandeep', role: 'Assistant Professor', photo: '/faculty/it/d-sandeep.jpg' },
       { name: 'J. Adilakshmi', role: 'Assistant Professor', photo: '/faculty/it/j-adilakshmi.jpg' },
       { name: 'Bhasker Boddu', role: 'Assistant Professor', specialization: 'Computer Science and Engineering', photo: '/faculty/it/bhasker-boddu.jpg' },
