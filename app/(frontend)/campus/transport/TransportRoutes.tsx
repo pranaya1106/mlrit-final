@@ -284,16 +284,12 @@ export default function TransportRoutes({ routes }: { routes: BusRoute[] }) {
                 </div>
               </div>
 
-              {/* Map + playback */}
-              <div className="relative mt-5 overflow-hidden rounded-2xl border border-[#e5e7eb] bg-[#eef1f5]"
-                style={{ minHeight: 420 }}
-              >
-                <TransportRouteMap route={selected} />
-              </div>
+              {/* Map + playback + stops — component manages its own layout */}
+              <TransportRouteMap route={selected} />
 
               {/* Disclaimer */}
               <p
-                className="mt-3 flex gap-2 px-1 text-xs leading-relaxed"
+                className="mt-4 flex gap-2 px-1 text-xs leading-relaxed"
                 style={{ color: '#64748b' }}
               >
                 <Info className="mt-px h-3.5 w-3.5 flex-shrink-0" aria-hidden="true" />

@@ -5,13 +5,13 @@ import 'leaflet/dist/leaflet.css';
 import type { BusRoute } from '@/lib/transport-routes';
 import { ROUTE_PATHS, stopPoint, type LatLng } from '@/lib/transport-geo';
 
-type Leaflet = typeof import('leaflet');
-type LMap    = import('leaflet').Map;
-type LMarker = import('leaflet').Marker;
+type Leaflet   = typeof import('leaflet');
+type LMap      = import('leaflet').Map;
+type LMarker   = import('leaflet').Marker;
 type LPolyline = import('leaflet').Polyline;
 
-const NAVY   = '#1f3351';
-const ORANGE = '#e85d04';
+const NAVY    = '#1f3351';
+const ORANGE  = '#e85d04';
 const BASE_MS = 42000;
 const SPEEDS  = [1, 2, 5, 10];
 
@@ -37,7 +37,6 @@ function haversine(a: LatLng, b: LatLng): number {
   return 2 * R * Math.asin(Math.sqrt(h));
 }
 
-/** Bearing in degrees (0 = north, clockwise) between two lat/lng points. */
 function bearing(a: LatLng, b: LatLng): number {
   const d = Math.PI / 180;
   const dLng = (b[1] - a[1]) * d;
@@ -56,8 +55,6 @@ function buildGeo(route: BusRoute) {
     cum.push(cum[i - 1] + haversine(path[i - 1], path[i]));
   const total = cum[cum.length - 1] || 1;
 
-  // Pin each stop to its nearest vertex (monotone along the path).
-  // geoOffsets = real distance fractions; animOffsets = evenly-spaced time fractions.
   const geoOffsets: number[] = [];
   let cursor = 0;
   for (const s of stops) {
@@ -70,7 +67,7 @@ function buildGeo(route: BusRoute) {
     cursor = best;
   }
 
-  // Each inter-stop leg gets equal animation time so short legs are still visible.
+  // Equal animation time per inter-stop leg regardless of real distance.
   const n = stops.length;
   const animOffsets = stops.map((_, i) => i / Math.max(n - 1, 1));
 
@@ -79,11 +76,6 @@ function buildGeo(route: BusRoute) {
 
 type Geo = ReturnType<typeof buildGeo>;
 
-/**
- * Map animation time t [0,1] → real distance fraction [0,1].
- * Piecewise linear through (animOffset[i], geoOffset[i]) pairs so each
- * inter-stop leg takes the same amount of wall-clock time.
- */
 function animToGeo(geo: Geo, t: number): number {
   const { animOffsets: at, geoOffsets: gt } = geo;
   if (!at.length) return t;
@@ -98,8 +90,8 @@ function animToGeo(geo: Geo, t: number): number {
   return gt[gt.length - 1];
 }
 
-/** Interpolated position along the polyline at real-distance fraction g ∈ [0,1]. */
-function pointAtGeo(geo: Geo, g: number): LatLng {
+function pointAt(geo: Geo, t: number): LatLng {
+  const g = animToGeo(geo, t);
   const target = g * geo.total;
   let i = 1;
   while (i < geo.cum.length - 1 && geo.cum[i] < target) i++;
@@ -109,15 +101,8 @@ function pointAtGeo(geo: Geo, g: number): LatLng {
   return [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f];
 }
 
-/** pointAt using animation time t. */
-function pointAt(geo: Geo, t: number): LatLng {
-  return pointAtGeo(geo, animToGeo(geo, t));
-}
-
-/** Slice of path up to animation time t (for the progress polyline). */
 function pathUpTo(geo: Geo, t: number): LatLng[] {
-  const g = animToGeo(geo, t);
-  const target = g * geo.total;
+  const target = animToGeo(geo, t) * geo.total;
   const result: LatLng[] = [];
   for (let i = 0; i < geo.path.length; i++) {
     if (geo.cum[i] <= target) {
@@ -133,91 +118,79 @@ function pathUpTo(geo: Geo, t: number): LatLng[] {
   return result.length ? result : [geo.path[0]];
 }
 
-/** Bearing from path vertex just before animation time t to the vertex after. */
 function bearingAt(geo: Geo, t: number): number {
-  const g = animToGeo(geo, t);
-  const target = g * geo.total;
+  const target = animToGeo(geo, t) * geo.total;
   let i = 1;
   while (i < geo.cum.length - 1 && geo.cum[i] < target) i++;
   return bearing(geo.path[Math.max(0, i - 1)], geo.path[i]);
 }
 
-/* ─── marker HTML generators ──────────────────────────────────── */
+/* ─── marker HTML ─────────────────────────────────────────────── */
+// Matches AIMS feature-state badge colours exactly:
+// upcoming → white fill / navy stroke / navy text
+// passed   → navy fill  / navy stroke / white text
+// current  → dark-navy fill / navy stroke / white text  (larger)
 const STOP_PIN = (n: number, state: 'upcoming' | 'passed' | 'current') => {
-  const bg    = state === 'current' ? NAVY    : state === 'passed' ? ORANGE : '#fff';
-  const color = state === 'current' ? '#fff'  : state === 'passed' ? '#fff' : NAVY;
-  const stroke= state === 'upcoming' ? NAVY   : bg;
-  const size  = state === 'current' ? 28 : 24;
-  const half  = size / 2;
+  const fill   = state === 'upcoming' ? '#ffffff' : state === 'passed' ? NAVY : '#0d2346';
+  const stroke = NAVY;
+  const color  = state === 'upcoming' ? NAVY : '#ffffff';
+  const size   = state === 'current' ? 26 : 22;
   return (
     `<span style="display:flex;align-items:center;justify-content:center;` +
     `width:${size}px;height:${size}px;border-radius:50%;` +
-    `background:${bg};color:${color};border:2px solid ${stroke};` +
+    `background:${fill};color:${color};border:2px solid ${stroke};` +
     `font:700 10px/1 ui-monospace,monospace;` +
-    `box-shadow:0 2px 8px rgba(0,0,0,0.25);transition:all .15s" ` +
-    `data-stop-pin="${n}">${n}</span>`
+    `box-shadow:0 2px 8px rgba(0,0,0,0.2)">${n}</span>`
   );
-  void half;
 };
 
-/**
- * Bus marker using the real route bus photo.
- * The photo circle stays upright; a direction arrow orbits around it
- * so the heading is communicated without distorting the photo.
- * deg = bearing in degrees (0 = north / up).
- */
+// Bus marker: photo circle that stays upright; orange arrow orbits for direction.
 const BUS_ICON_HTML = (deg: number, imgSrc: string) =>
-  // Outer wrapper — the arrow orbits by rotating this whole container.
-  `<div style="width:52px;height:52px;position:relative;transform:rotate(${deg}deg);` +
-  `transform-origin:center;transition:transform .1s linear">` +
-  // Direction arrow at the top of the wrapper (points "forward").
+  `<div style="width:52px;height:52px;position:relative;` +
+  `transform:rotate(${deg}deg);transform-origin:center;transition:transform .1s linear">` +
   `<div style="position:absolute;top:-4px;left:50%;transform:translateX(-50%);` +
   `width:0;height:0;border-left:5px solid transparent;border-right:5px solid transparent;` +
-  `border-bottom:9px solid ${ORANGE};filter:drop-shadow(0 1px 2px rgba(0,0,0,.35))"></div>` +
-  // Photo circle — counter-rotated so it always faces up regardless of bearing.
+  `border-bottom:9px solid ${ORANGE};filter:drop-shadow(0 1px 2px rgba(0,0,0,.4))"></div>` +
   `<div style="position:absolute;inset:6px;border-radius:50%;overflow:hidden;` +
-  `border:2.5px solid #fff;box-shadow:0 2px 10px rgba(0,0,0,.35);` +
+  `border:2.5px solid #fff;box-shadow:0 2px 10px rgba(0,0,0,.3);` +
   `transform:rotate(${-deg}deg);transition:transform .1s linear">` +
-  `<img src="${imgSrc}" alt="Bus" style="width:100%;height:100%;object-fit:cover;object-position:center;display:block" />` +
-  `</div>` +
-  `</div>`;
+  `<img src="${imgSrc}" alt="" style="width:100%;height:100%;object-fit:cover;display:block"/>` +
+  `</div></div>`;
 
 /* ══════════════════════════════ COMPONENT ════════════════════════ */
 
 export default function TransportRouteMap({ route }: { route: BusRoute }) {
   const prefersReduced = usePrefersReducedMotion();
 
-  /* ── refs ── */
-  const hostRef     = useRef<HTMLDivElement>(null);
-  const LRef        = useRef<Leaflet | null>(null);
-  const mapRef      = useRef<LMap | null>(null);
-  const geoRef      = useRef<Geo | null>(null);
-  const rafRef      = useRef<number | null>(null);
-  const lastRef     = useRef(0);
-  const sliderRef   = useRef<HTMLInputElement>(null);
+  const hostRef    = useRef<HTMLDivElement>(null);
+  const LRef       = useRef<Leaflet | null>(null);
+  const mapRef     = useRef<LMap | null>(null);
+  const geoRef     = useRef<Geo | null>(null);
+  const rafRef     = useRef<number | null>(null);
+  const lastRef    = useRef(0);
+  const sliderRef  = useRef<HTMLInputElement>(null);
+  const baseRef    = useRef<LPolyline | null>(null);
+  const progRef    = useRef<LPolyline | null>(null);
+  const pinsRef    = useRef<LMarker[]>([]);
+  const busRef     = useRef<LMarker | null>(null);
+  const busElRef   = useRef<HTMLElement | null>(null);
 
-  // Map layers (created once per route).
-  const baseLineRef = useRef<LPolyline | null>(null);
-  const progLineRef = useRef<LPolyline | null>(null);
-  const pinsRef     = useRef<LMarker[]>([]);
-  const busRef      = useRef<LMarker | null>(null);
-  const busElRef    = useRef<HTMLElement | null>(null); // DOM el for direct style mutation
-
-  /* ── state ── */
-  const [ready,   setReady]   = useState(false);
-  const [playing, setPlaying] = useState(false);
-  const [speed,   setSpeed]   = useState(1);
-  const [atStop,  setAtStop]  = useState(0);
-  const [progress, setProgress] = useState(0);        // t ∈ [0,1]
-  const [view,    setView]    = useState<'overview'|'follow'>('overview');
+  const [ready,    setReady]    = useState(false);
+  const [playing,  setPlaying]  = useState(false);
+  const [speed,    setSpeed]    = useState(1);
+  const [atStop,   setAtStop]   = useState(0);
+  const [progress, setProgress] = useState(0);
+  const [view,     setView]     = useState<'overview' | 'follow'>('overview');
 
   const geo = useMemo(() => buildGeo(route), [route]);
 
-  /* Label logic matching AIMS exactly */
+  // Label: exactly matches AIMS logic
   const t = progress;
-  const labelPrefix = t >= 1 ? 'Arrived' : (atStop === 0 && t < 0.01 ? 'Starts at' : 'Passed');
+  const labelText = t >= 1
+    ? 'Arrived'
+    : (atStop === 0 && t < 0.01 ? 'Starts at' : 'Passed');
 
-  /* ── boot Leaflet map (once) ── */
+  /* ── boot map (once) ── */
   useEffect(() => {
     let cancelled = false;
     import('leaflet').then((mod) => {
@@ -227,7 +200,7 @@ export default function TransportRouteMap({ route }: { route: BusRoute }) {
       const map = L.map(hostRef.current, {
         zoomControl: false,
         scrollWheelZoom: false,
-        preferCanvas: true,   // smoother for many-vertex polylines
+        preferCanvas: true,
       });
       L.control.zoom({ position: 'topright' }).addTo(map);
       L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
@@ -242,49 +215,42 @@ export default function TransportRouteMap({ route }: { route: BusRoute }) {
       if (rafRef.current) cancelAnimationFrame(rafRef.current);
       mapRef.current?.remove();
       mapRef.current = null;
-      baseLineRef.current = null;
-      progLineRef.current = null;
-      pinsRef.current = [];
-      busRef.current = null;
-      busElRef.current = null;
+      baseRef.current = null; progRef.current = null;
+      pinsRef.current = []; busRef.current = null; busElRef.current = null;
     };
   }, []);
 
-  /* ── redraw route when route or geo changes ── */
+  /* ── redraw route layers ── */
   useEffect(() => {
     const L = LRef.current, map = mapRef.current;
     if (!L || !map || !ready || geo.path.length < 2) return;
     geoRef.current = geo;
 
-    // Remove old layers.
-    baseLineRef.current?.remove();
-    progLineRef.current?.remove();
-    pinsRef.current.forEach(m => m.remove());
-    busRef.current?.remove();
+    baseRef.current?.remove(); progRef.current?.remove();
+    pinsRef.current.forEach(m => m.remove()); busRef.current?.remove();
     pinsRef.current = [];
 
-    // Base route line (muted).
+    // Base route — muted navy
     const base = L.polyline(geo.path, {
-      color: NAVY, weight: 5, opacity: 0.18, lineJoin: 'round', lineCap: 'round',
+      color: NAVY, weight: 5, opacity: 0.2, lineJoin: 'round', lineCap: 'round',
     }).addTo(map);
-    baseLineRef.current = base;
+    baseRef.current = base;
 
-    // Progress line (orange, grows as bus moves).
+    // Progress line — solid navy, grows with bus
     const prog = L.polyline([geo.path[0]], {
-      color: NAVY, weight: 5, opacity: 0.9, lineJoin: 'round', lineCap: 'round',
+      color: NAVY, weight: 5, opacity: 1, lineJoin: 'round', lineCap: 'round',
     }).addTo(map);
-    progLineRef.current = prog;
+    progRef.current = prog;
 
-    // Fit to route.
     map.fitBounds(base.getBounds(), { padding: [40, 40], animate: false });
 
-    // Stop pins.
+    // Stop pins
     pinsRef.current = geo.stops.map((pos, i) =>
       L.marker(pos, {
         icon: L.divIcon({
           className: '',
           html: STOP_PIN(i + 1, i === 0 ? 'current' : 'upcoming'),
-          iconSize: [24, 24], iconAnchor: [12, 12],
+          iconSize: [22, 22], iconAnchor: [11, 11],
         }),
         title: `${i + 1}. ${route.stops[i]}`,
         keyboard: true,
@@ -292,10 +258,10 @@ export default function TransportRouteMap({ route }: { route: BusRoute }) {
       }).addTo(map)
     );
 
-    // Bus marker — use the real route photo.
+    // Bus marker
     const ext = route.routeNumber === 2 ? 'jpg' : 'png';
     const imgSrc = `/images/campus/transport/buses/Route ${route.routeNumber} Bus.${ext}`;
-    const busMarker = L.marker(geo.path[0], {
+    const bus = L.marker(geo.path[0], {
       icon: L.divIcon({
         className: '',
         html: BUS_ICON_HTML(0, imgSrc),
@@ -304,19 +270,14 @@ export default function TransportRouteMap({ route }: { route: BusRoute }) {
       zIndexOffset: 2000,
       interactive: false,
     }).addTo(map);
-    busRef.current = busMarker;
-    // Grab the DOM element for direct mutation (much faster than setIcon each frame).
-    busElRef.current = busMarker.getElement() as HTMLElement | null;
+    busRef.current = bus;
+    busElRef.current = bus.getElement() as HTMLElement | null;
 
-    // Reset state.
-    setAtStop(0);
-    setProgress(0);
-    setPlaying(false);
-    setView('overview');
+    setAtStop(0); setProgress(0); setPlaying(false); setView('overview');
     if (sliderRef.current) sliderRef.current.value = '0';
   }, [geo, ready, route]);
 
-  /* ── update stop pin styles when atStop changes ── */
+  /* ── update pin states ── */
   useEffect(() => {
     const L = LRef.current;
     if (!L) return;
@@ -326,53 +287,46 @@ export default function TransportRouteMap({ route }: { route: BusRoute }) {
       marker.setIcon(L.divIcon({
         className: '',
         html: STOP_PIN(i + 1, state),
-        iconSize: i === atStop ? [28, 28] : [24, 24],
-        iconAnchor: i === atStop ? [14, 14] : [12, 12],
+        iconSize: state === 'current' ? [26, 26] : [22, 22],
+        iconAnchor: state === 'current' ? [13, 13] : [11, 11],
       }));
-      // Raise z-index for current stop.
-      (marker as unknown as { setZIndexOffset: (n: number) => void }).setZIndexOffset(
+      (marker as unknown as { setZIndexOffset(n: number): void }).setZIndexOffset(
         state === 'current' ? 500 : 0,
       );
     });
   }, [atStop, ready]);
 
-  /* ── paint: move bus + grow progress line ── */
-  const paint = (t: number, forceStop?: number) => {
-    const g = geoRef.current;
-    const map = mapRef.current;
+  /* ── paint frame ── */
+  const paint = (tVal: number, forceStop?: number) => {
+    const g = geoRef.current, map = mapRef.current;
     if (!g) return;
 
-    const pos = pointAt(g, t);
-    const deg = bearingAt(g, t);
+    const pos = pointAt(g, tVal);
+    const deg = bearingAt(g, tVal);
 
-    // Move bus marker position.
     busRef.current?.setLatLng(pos);
 
-    // Rotate outer wrapper (bearing) and counter-rotate photo circle so photo stays upright.
+    // Direct DOM rotation — avoids recreating the icon each frame
     const el = busElRef.current;
     if (el) {
       const outer = el.firstElementChild as HTMLElement | null;
-      const photoCircle = outer?.lastElementChild as HTMLElement | null;
-      if (outer)       outer.style.transform       = `rotate(${deg}deg)`;
-      if (photoCircle) photoCircle.style.transform  = `rotate(${-deg}deg)`;
+      const inner = outer?.lastElementChild as HTMLElement | null;
+      if (outer) outer.style.transform = `rotate(${deg}deg)`;
+      if (inner) inner.style.transform = `rotate(${-deg}deg)`;
     }
 
-    // Update progress line.
-    progLineRef.current?.setLatLngs(pathUpTo(g, t) as [number, number][]);
+    progRef.current?.setLatLngs(pathUpTo(g, tVal) as [number, number][]);
 
-    // Camera follow.
     if (view === 'follow' && !prefersReduced) {
       map?.panTo(pos, { animate: true, duration: 0.1, easeLinearity: 1 });
     }
 
-    // Sync slider.
-    if (sliderRef.current) sliderRef.current.value = String(Math.round(t * 1000));
+    if (sliderRef.current) sliderRef.current.value = String(Math.round(tVal * 1000));
+    setProgress(tVal);
 
-    // Update progress state (for label).
-    setProgress(t);
-
-    // Update reached stop.
-    const reached = forceStop ?? g.animOffsets.reduce((acc, o, i) => (t + 1e-4 >= o ? i : acc), 0);
+    const reached = forceStop ?? g.animOffsets.reduce(
+      (acc, o, i) => (tVal + 1e-4 >= o ? i : acc), 0,
+    );
     setAtStop(cur => cur === reached ? cur : reached);
   };
 
@@ -383,28 +337,26 @@ export default function TransportRouteMap({ route }: { route: BusRoute }) {
     const tick = (now: number) => {
       const dt = now - lastRef.current;
       lastRef.current = now;
-      const t = Math.min(Number(sliderRef.current?.value ?? 0) / 1000 + (dt * speed) / BASE_MS, 1);
-      paint(t);
-      if (t >= 1) { setPlaying(false); return; }
+      const next = Math.min(
+        Number(sliderRef.current?.value ?? 0) / 1000 + (dt * speed) / BASE_MS, 1,
+      );
+      paint(next);
+      if (next >= 1) { setPlaying(false); return; }
       rafRef.current = requestAnimationFrame(tick);
     };
     rafRef.current = requestAnimationFrame(tick);
-    return () => {
-      if (rafRef.current) cancelAnimationFrame(rafRef.current);
-      rafRef.current = null;
-    };
-  // eslint-disable-next-line react-hooks/exhaustive-deps
+    return () => { if (rafRef.current) cancelAnimationFrame(rafRef.current); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [playing, speed, prefersReduced, view]);
 
-  /* ── fit map when switching to overview ── */
+  /* ── fit bounds on overview ── */
   useEffect(() => {
-    const g = geoRef.current, map = mapRef.current, Lmod = LRef.current;
-    if (!g || !map || !Lmod || view !== 'overview') return;
-    map.fitBounds(
-      Lmod.latLngBounds(g.path as [number, number][]),
-      { padding: [40, 40], animate: true, duration: 0.6 },
-    );
-  // eslint-disable-next-line react-hooks/exhaustive-deps
+    const g = geoRef.current, map = mapRef.current, L = LRef.current;
+    if (!g || !map || !L || view !== 'overview') return;
+    map.fitBounds(L.latLngBounds(g.path as [number, number][]), {
+      padding: [40, 40], animate: true, duration: 0.6,
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [view]);
 
   /* ── helpers ── */
@@ -417,8 +369,11 @@ export default function TransportRouteMap({ route }: { route: BusRoute }) {
   };
 
   const onPlay = () => {
-    if (prefersReduced) { jumpToStop(atStop + 1 >= route.stops.length ? 0 : atStop + 1); return; }
-    if (Number(sliderRef.current?.value ?? 0) >= 995) { paint(0); }
+    if (prefersReduced) {
+      jumpToStop(atStop + 1 >= route.stops.length ? 0 : atStop + 1);
+      return;
+    }
+    if (Number(sliderRef.current?.value ?? 0) >= 995) paint(0);
     if (!playing && view === 'overview') setView('follow');
     setPlaying(p => !p);
   };
@@ -428,66 +383,38 @@ export default function TransportRouteMap({ route }: { route: BusRoute }) {
   const hasMap = geo.path.length > 1;
 
   return (
-    <div className="flex h-full flex-col">
-
-      {/* Map canvas */}
+    <>
+      {/* ── Map canvas — matches AIMS exactly: relative mt-5 h-[420px] ── */}
       {hasMap && (
-        <div className="relative overflow-hidden rounded-2xl border border-[#e5e7eb] bg-[#eef1f5]"
-          style={{ height: 'clamp(320px, 42vh, 520px)' }}>
+        <div className="relative mt-5 h-[420px] overflow-hidden rounded-2xl border border-[#e5e7eb] bg-[#eef1f5]">
           <div ref={hostRef} className="h-full w-full" />
 
-          {/* Dynamic start/passed/arrived label */}
-          <div
-            className="pointer-events-none absolute left-3 top-3 z-[500] max-w-[70%] rounded-full border border-[#e5e7eb] bg-white/90 px-3.5 py-1.5 text-xs font-semibold text-[#162740] shadow-sm backdrop-blur-sm"
-          >
-            <span className="text-[#64748b]">{labelPrefix} · </span>
+          {/* Start / Passed / Arrived label — pointer-events-none, no backdrop-blur */}
+          <div className="pointer-events-none absolute left-3 top-3 z-[500] max-w-[70%] rounded-full border border-[#e5e7eb] bg-white/90 px-3.5 py-1.5 text-xs font-semibold text-[#162740]">
+            <span className="text-[#64748b]">{labelText} · </span>
             {route.stops[atStop]}
-          </div>
-
-          {/* Overview / Follow toggle */}
-          <div
-            className="absolute right-3 top-3 z-[500] flex items-center gap-0.5 rounded-full border border-[#e5e7eb] bg-white/90 p-1 shadow-sm backdrop-blur-sm"
-            role="group"
-            aria-label="Map view"
-          >
-            {(['overview', 'follow'] as const).map(v => (
-              <button
-                key={v}
-                type="button"
-                onClick={() => setView(v)}
-                aria-pressed={view === v}
-                className="rounded-full px-2.5 py-1 text-[0.6rem] font-semibold uppercase tracking-wider transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1f3351]/50"
-                style={{
-                  background: view === v ? NAVY : 'transparent',
-                  color:      view === v ? '#fff' : '#64748b',
-                  border: 'none', cursor: 'pointer',
-                }}
-              >
-                {v === 'overview' ? 'Map' : 'Follow'}
-              </button>
-            ))}
           </div>
         </div>
       )}
 
-      {/* Playback controls bar */}
-      <div className="mt-3 flex flex-wrap items-center gap-2 rounded-2xl border border-[#e5e7eb] bg-[#f8fafc] p-2 sm:gap-3">
+      {/* ── Controls bar — exact AIMS structure ── */}
+      {/* play · restart · slider · [view pill] · [speed pill] */}
+      <div className="mt-3 flex flex-wrap items-center gap-2 rounded-2xl border border-[#e5e7eb] bg-[#f8fafc] p-2">
 
         {/* Play / Pause */}
         <button
           type="button"
           onClick={onPlay}
           aria-label={playing ? 'Pause' : 'Play'}
-          className="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-full transition hover:opacity-90 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1f3351]/50"
-          style={{ background: NAVY, border: 'none', cursor: 'pointer' }}
+          className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#1f3351] text-white transition hover:opacity-90 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1f3351]/50"
         >
           {playing ? (
-            <svg viewBox="0 0 24 24" width="16" height="16" fill="#fff" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true">
               <rect x="6" y="5" width="4" height="14" rx="1" />
               <rect x="14" y="5" width="4" height="14" rx="1" />
             </svg>
           ) : (
-            <svg viewBox="0 0 24 24" width="16" height="16" fill="#fff" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true">
               <path d="M8 5v14l11-7z" />
             </svg>
           )}
@@ -498,8 +425,7 @@ export default function TransportRouteMap({ route }: { route: BusRoute }) {
           type="button"
           onClick={onRestart}
           aria-label="Restart"
-          className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-full transition hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1f3351]/50"
-          style={{ color: '#475569', background: 'transparent', border: 'none', cursor: 'pointer' }}
+          className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-[#475569] transition hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1f3351]/50"
         >
           <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
             <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
@@ -507,7 +433,7 @@ export default function TransportRouteMap({ route }: { route: BusRoute }) {
           </svg>
         </button>
 
-        {/* Scrub slider */}
+        {/* Scrub slider — native accent colour, matches AIMS exactly */}
         <input
           ref={sliderRef}
           type="range"
@@ -515,11 +441,34 @@ export default function TransportRouteMap({ route }: { route: BusRoute }) {
           max={1000}
           defaultValue={0}
           aria-label="Trip progress"
-          onChange={(e) => { setPlaying(false); paint(Number(e.target.value) / 1000); }}
-          className="aims-range h-1.5 min-w-[120px] flex-1 cursor-pointer"
+          onChange={e => { setPlaying(false); paint(Number(e.target.value) / 1000); }}
+          className="h-1.5 min-w-[120px] flex-1 cursor-pointer accent-[#1f3351]"
         />
 
-        {/* Speed group */}
+        {/* View pill — Overview / Follow */}
+        <div
+          className="flex items-center gap-0.5 rounded-full bg-white p-1 ring-1 ring-[#e5e7eb]"
+          role="group"
+          aria-label="Map view"
+        >
+          {(['overview', 'follow'] as const).map(v => (
+            <button
+              key={v}
+              type="button"
+              onClick={() => setView(v)}
+              aria-pressed={view === v}
+              className={`rounded-full px-2.5 py-1 text-[0.6rem] font-semibold uppercase tracking-wider transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1f3351]/50 ${
+                view === v
+                  ? 'bg-[#1f3351] text-white'
+                  : 'text-[#475569] hover:text-[#1f3351]'
+              }`}
+            >
+              {v === 'overview' ? 'Map' : 'Follow'}
+            </button>
+          ))}
+        </div>
+
+        {/* Speed pill */}
         <div
           className="flex items-center gap-0.5 rounded-full bg-white p-1 ring-1 ring-[#e5e7eb]"
           role="group"
@@ -531,13 +480,11 @@ export default function TransportRouteMap({ route }: { route: BusRoute }) {
               type="button"
               onClick={() => setSpeed(s)}
               aria-pressed={speed === s}
-              className="rounded-full font-mono transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1f3351]/50"
-              style={{
-                fontSize: '0.65rem', padding: '4px 9px', border: 'none', cursor: 'pointer',
-                background: speed === s ? NAVY : 'transparent',
-                color:      speed === s ? '#fff' : '#475569',
-                fontWeight: speed === s ? 700 : 500,
-              }}
+              className={`rounded-full px-2 py-1 font-mono text-[0.65rem] transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1f3351]/50 ${
+                speed === s
+                  ? 'bg-[#1f3351] font-bold text-white'
+                  : 'font-medium text-[#475569] hover:text-[#1f3351]'
+              }`}
             >
               {s}×
             </button>
@@ -545,9 +492,9 @@ export default function TransportRouteMap({ route }: { route: BusRoute }) {
         </div>
       </div>
 
-      {/* Stop list */}
+      {/* ── Stop list — exact AIMS grid ── */}
       <p className="sr-only" role="status" aria-live="polite">
-        {`Stop ${atStop + 1} of ${route.stops.length}: ${route.stops[atStop]}`}
+        Stop {atStop + 1} of {route.stops.length}: {route.stops[atStop]}
       </p>
       <ol className="mt-5 grid grid-cols-1 gap-1.5 sm:grid-cols-2 xl:grid-cols-3">
         {route.stops.map((stop, i) => {
@@ -559,32 +506,29 @@ export default function TransportRouteMap({ route }: { route: BusRoute }) {
                 type="button"
                 onClick={() => { setPlaying(false); jumpToStop(i); }}
                 aria-current={active ? 'step' : undefined}
-                className="flex w-full items-center gap-2.5 rounded-xl border text-left transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1f3351]/50"
-                style={{
-                  padding: '7px 10px', cursor: 'pointer',
-                  background:   active ? NAVY : passed ? 'rgba(31,51,81,0.04)' : '#fff',
-                  borderColor:  active ? NAVY : passed ? 'rgba(31,51,81,0.18)' : '#e5e7eb',
-                }}
+                className={`flex w-full items-center gap-2.5 rounded-xl border px-2.5 py-1.5 text-left transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1f3351]/50 ${
+                  active
+                    ? 'border-[#1f3351] bg-[#1f3351]'
+                    : passed
+                    ? 'border-[#1f3351]/20 bg-[#1f3351]/[0.04]'
+                    : 'border-[#e5e7eb] bg-white hover:border-[#1f3351]/30'
+                }`}
               >
                 <span
-                  className="flex-shrink-0 font-mono"
-                  style={{
-                    fontSize: '0.6rem', width: 20, height: 20, borderRadius: '50%',
-                    display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
-                    background: active ? ORANGE : passed ? 'rgba(31,51,81,0.12)' : '#f1f5f9',
-                    color:      active ? '#fff'  : passed ? NAVY : '#94a3b8',
-                    fontWeight: 700,
-                  }}
+                  className={`shrink-0 inline-flex h-5 w-5 items-center justify-center rounded-full font-mono text-[0.6rem] font-bold ${
+                    active
+                      ? 'bg-[#e85d04] text-white'
+                      : passed
+                      ? 'bg-[#1f3351]/10 text-[#1f3351]'
+                      : 'bg-[#f1f5f9] text-[#94a3b8]'
+                  }`}
                 >
                   {i + 1}
                 </span>
                 <span
-                  className="truncate font-sans"
-                  style={{
-                    fontSize: '0.78rem',
-                    color:      active ? '#fff' : '#162740',
-                    fontWeight: active ? 700  : 500,
-                  }}
+                  className={`truncate text-sm ${
+                    active ? 'font-bold text-white' : passed ? 'font-medium text-[#162740]' : 'font-medium text-[#162740]'
+                  }`}
                 >
                   {stop}
                 </span>
@@ -595,40 +539,18 @@ export default function TransportRouteMap({ route }: { route: BusRoute }) {
       </ol>
 
       <style>{`
-        .aims-range {
-          -webkit-appearance: none; appearance: none;
-          height: 6px; border-radius: 999px; background: #e5e7eb; outline: none;
-        }
-        .aims-range::-webkit-slider-thumb {
-          -webkit-appearance: none; appearance: none;
-          width: 14px; height: 14px; border-radius: 50%;
-          background: ${NAVY}; border: 2px solid #fff;
-          box-shadow: 0 1px 4px rgba(0,0,0,.25); cursor: pointer;
-        }
-        .aims-range::-moz-range-thumb {
-          width: 14px; height: 14px; border-radius: 50%;
-          background: ${NAVY}; border: 2px solid #fff; cursor: pointer; border: none;
-        }
-        .aims-range:focus-visible { box-shadow: 0 0 0 3px rgba(31,51,81,.3); }
-
-        /* Leaflet overrides to match AIMS look */
-        .leaflet-container {
-          font-family: ui-sans-serif, system-ui, sans-serif;
-          background: #eef1f5;
-        }
-        /* Desaturate OSM tiles so the route and pins stand out */
+        /* Leaflet — desaturated tiles so route & pins read clearly */
         .leaflet-tile-pane { filter: saturate(0.18) contrast(0.9) brightness(1.06); }
-        .leaflet-control-zoom a {
-          color: ${NAVY} !important; border-color: #e5e7eb !important;
-          font-weight: 700 !important;
+        .leaflet-container { font-family: ui-sans-serif, system-ui, sans-serif; background: #eef1f5; }
+        .leaflet-control-zoom {
+          border: 1px solid #e5e7eb !important;
+          border-radius: 10px !important;
+          overflow: hidden;
+          box-shadow: 0 1px 4px rgba(0,0,0,.08) !important;
         }
-        .leaflet-control-zoom { border: 1px solid #e5e7eb !important; border-radius: 10px !important; overflow: hidden; }
-        .leaflet-control-attribution {
-          font-size: 10px !important;
-          background: rgba(255,255,255,.8) !important;
-          border-radius: 6px !important;
-        }
+        .leaflet-control-zoom a { color: ${NAVY} !important; border-color: #e5e7eb !important; font-weight: 700 !important; }
+        .leaflet-control-attribution { font-size: 10px !important; background: rgba(255,255,255,.8) !important; border-radius: 6px !important; }
       `}</style>
-    </div>
+    </>
   );
 }
