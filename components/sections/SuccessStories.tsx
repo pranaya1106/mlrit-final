@@ -260,38 +260,17 @@ export default function SuccessStories(props: SuccessStoriesProps) {
 
           <h2 className="font-sans font-black text-foreground leading-[0.96] tracking-tighter-3 text-[clamp(2.2rem,4.8vw,4.2rem)]">
             <span className="block">{headingLeadText}</span>
-            <span className="relative inline-block mt-1 md:mt-2">
-              <span
-                className="font-display font-medium pb-[0.14em] text-foreground"
-                style={{
-                  fontStyle: 'normal',
-                  fontWeight: 500,
-                  lineHeight: 1.08,
-                }}
-              >
-                {headingAccentText}
-              </span>
-              <svg
-                aria-hidden
-                viewBox="0 0 480 24"
-                preserveAspectRatio="none"
-                className="absolute left-0 right-0 -bottom-1 md:-bottom-2 w-full h-3 md:h-4 pointer-events-none"
-                fill="none"
-              >
-                <path
-                  d="M4 14 Q 80 4, 160 12 T 320 12 T 476 10"
-                  stroke="url(#underline-grad)"
-                  strokeWidth="3"
-                  strokeLinecap="round"
-                />
-                <defs>
-                  <linearGradient id="underline-grad" x1="0" x2="1" y1="0" y2="0">
-                    <stop offset="0" stopColor="#c49a10" />
-                    <stop offset="0.5" stopColor="#e85d04" />
-                    <stop offset="1" stopColor="#01741f" />
-                  </linearGradient>
-                </defs>
-              </svg>
+            {/* Same treatment as "and Approvals." in Achievements: Playfair
+                italic, dark ink fading to brand orange at the baseline. */}
+            <span
+              className="block mt-1 md:mt-2 pb-[0.08em] font-display italic font-medium"
+              style={{
+                backgroundImage: 'linear-gradient(180deg, var(--foreground) 0%, var(--primary) 115%)',
+                WebkitBackgroundClip: 'text', backgroundClip: 'text',
+                WebkitTextFillColor: 'transparent', color: 'transparent',
+              }}
+            >
+              {headingAccentText}
             </span>
           </h2>
           <p className="mt-6 mx-auto max-w-[620px] text-muted leading-[1.7] text-[0.98rem] md:text-[1.02rem]">
