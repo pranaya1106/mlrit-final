@@ -3,77 +3,81 @@
 import Image from 'next/image';
 import Link from 'next/link';
 
-/* Dark photo band → cream. Breadcrumb pill, ruled eyebrow, plain statement
-   heading and one dek; the route explorer starts immediately below it. */
 export default function TransportHero() {
   return (
-    <section
-      aria-label="Transport"
-      className="relative overflow-hidden bg-ink flex flex-col"
-      style={{ minHeight: 'clamp(440px, 56vh, 600px)' }}
+    <header
+      className="relative isolate overflow-hidden flex flex-col"
+      style={{ background: '#0d2346', paddingBottom: 'clamp(5rem,10vw,7rem)', paddingTop: 'clamp(8rem,12vw,10rem)' }}
     >
-      <div className="absolute inset-0" aria-hidden="true">
+      {/* Background photo — desaturated and dark-overlaid */}
+      <div className="absolute inset-0 -z-10" aria-hidden="true">
         <Image
           src="/images/campus/transport/bus-route-3.jpg"
           alt=""
           fill
           priority
-          quality={88}
+          quality={85}
           sizes="100vw"
           className="object-cover"
-          style={{ objectPosition: '40% 55%', filter: 'brightness(0.5) saturate(0.85)' }}
+          style={{ objectPosition: '40% 55%', filter: 'saturate(0.35) brightness(0.38)' }}
         />
-        <div style={{
-          position: 'absolute', inset: 0,
-          background: 'linear-gradient(105deg, rgba(12,12,14,0.86) 0%, rgba(12,12,14,0.55) 52%, rgba(12,12,14,0.30) 100%)',
-        }} />
+        {/* Navy tint overlay */}
+        <div
+          className="absolute inset-0"
+          style={{ background: 'rgba(13,35,70,0.55)', mixBlendMode: 'multiply' }}
+        />
+        {/* Bottom fade */}
+        <div
+          className="absolute inset-x-0 bottom-0 h-1/2"
+          style={{ background: 'linear-gradient(to top, #0d2346 10%, transparent)' }}
+        />
       </div>
 
-      <div className="relative z-10 w-full max-w-[1200px] mx-auto px-6 md:px-10 lg:px-12 pt-8 md:pt-14 pb-24 md:pb-32">
-        <nav
-          aria-label="Breadcrumb"
-          className="inline-flex items-center gap-2 rounded-full font-mono uppercase"
-          style={{
-            background: 'rgba(255,255,255,0.08)', border: '1px solid rgba(255,255,255,0.14)',
-            padding: '7px 14px', fontSize: '0.62rem', letterSpacing: '0.16em',
-          }}
-        >
-          <Link href="/" className="text-white/55 hover:text-white transition-colors">Home</Link>
-          <span className="text-white/25" aria-hidden="true">›</span>
-          <span className="text-white/55">Campus</span>
-          <span className="text-white/25" aria-hidden="true">›</span>
-          <span className="text-white">Transport</span>
-        </nav>
+      <div className="relative mx-auto w-full max-w-[1280px] px-4 sm:px-8 lg:px-12">
+        <div className="max-w-2xl lg:max-w-[700px]">
+          {/* Breadcrumb pill */}
+          <nav
+            aria-label="Breadcrumb"
+            className="mb-7 inline-flex items-center gap-1.5 rounded-full border border-white/20 bg-white/10 px-3.5 py-1.5 text-xs font-semibold uppercase tracking-[0.14em] text-white/70 backdrop-blur-sm"
+          >
+            <Link href="/" className="transition-colors hover:text-white">Home</Link>
+            <span className="text-white/35" aria-hidden="true">/</span>
+            <Link href="/campus" className="transition-colors hover:text-white">Campus</Link>
+            <span className="text-white/35" aria-hidden="true">/</span>
+            <span className="text-white">Transport</span>
+          </nav>
 
-        <div className="mt-8 md:mt-12 flex items-center gap-4">
-          <span className="h-px flex-shrink-0" style={{ width: 34, background: 'rgba(255,255,255,0.35)' }} aria-hidden="true" />
-          <p className="font-mono uppercase" style={{ fontSize: '0.68rem', letterSpacing: '0.24em', color: 'rgba(255,255,255,0.72)' }}>
-            Campus Transport
+          {/* Eyebrow rule */}
+          <div className="mb-4 flex w-fit items-center gap-3">
+            <span className="h-px w-10 flex-shrink-0 bg-white/50" aria-hidden="true" />
+            <span
+              className="text-xs font-semibold uppercase tracking-[0.24em]"
+              style={{ color: 'rgba(241,245,249,0.9)', marginRight: '-0.24em' }}
+            >
+              Campus Transport
+            </span>
+            <span className="h-px w-10 flex-shrink-0 bg-white/50" aria-hidden="true" />
+          </div>
+
+          {/* Heading */}
+          <h1
+            className="font-bold leading-[1.1] tracking-tight text-white"
+            style={{ fontSize: 'clamp(2rem, 5vw, 3.5rem)', textShadow: '0 2px 20px rgba(0,0,0,0.4)' }}
+          >
+            College Bus Routes
+          </h1>
+
+          {/* Dek */}
+          <p
+            className="mt-5 leading-relaxed"
+            style={{ fontSize: 'clamp(0.9rem, 1.6vw, 1.0625rem)', color: 'rgba(226,232,240,0.9)' }}
+          >
+            27 college bus routes connect Hyderabad, Secunderabad and Sangareddy to the
+            campus at Dundigal. Find the bus that passes your area, preview its path on
+            the map and call the route incharge directly.
           </p>
-          <span className="h-px flex-1 max-w-[70px]" style={{ background: 'rgba(255,255,255,0.18)' }} aria-hidden="true" />
         </div>
-
-        <h1
-          className="mt-4 font-sans font-black text-white"
-          style={{ fontSize: 'clamp(2.4rem, 5.4vw, 4rem)', lineHeight: 1.04, letterSpacing: '-0.035em' }}
-        >
-          College Bus Routes
-        </h1>
-
-        <p className="mt-4 max-w-[560px] font-sans text-white/75 leading-relaxed" style={{ fontSize: '1rem' }}>
-          27 college bus routes connect Hyderabad, Secunderabad and Sangareddy to the campus at
-          Dundigal. Find the bus that passes your area, preview its path on the map and call the
-          route incharge directly.
-        </p>
       </div>
-
-      {/* Curve into the cream section */}
-      <div aria-hidden="true" style={{ position: 'absolute', bottom: -1, left: 0, right: 0, lineHeight: 0, zIndex: 10 }}>
-        <svg viewBox="0 0 1440 70" preserveAspectRatio="none" xmlns="http://www.w3.org/2000/svg"
-          style={{ display: 'block', width: '100%', height: 70 }}>
-          <path d="M0,70 L0,44 C360,4 1080,4 1440,44 L1440,70 Z" fill="#faf7f0" />
-        </svg>
-      </div>
-    </section>
+    </header>
   );
 }
