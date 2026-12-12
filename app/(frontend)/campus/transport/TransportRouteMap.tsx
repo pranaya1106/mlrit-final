@@ -1,27 +1,15 @@
 'use client';
 
-import { useEffect, useMemo, useRef, useState } from 'react';
-import 'leaflet/dist/leaflet.css';
+import { useEffect, useRef, useState, useCallback } from 'react';
 import type { BusRoute } from '@/lib/transport-routes';
-import { ROUTE_PATHS, stopPoint, type LatLng } from '@/lib/transport-geo';
+import { ROUTE_PATHS, stopPoint, CAMPUS } from '@/lib/transport-geo';
+import { Locate, Compass, MapIcon, Play, Pause, RotateCcw, ChevronLeft, ChevronRight } from 'lucide-react';
 
-type Leaflet   = typeof import('leaflet');
-type LMap      = import('leaflet').Map;
-type LMarker   = import('leaflet').Marker;
-type LPolyline = import('leaflet').Polyline;
-
-const NAVY   = '#1f3351';
-const ORANGE = '#e85d04';
-
-/** Full trip at 1× speed takes this many ms. */
-const TRIP_MS = 90_000;
-const SPEEDS  = [1, 2, 5, 10] as const;
-
-/* ─── reduced-motion ──────────────────────────────────────────── */
+/* ── reduced-motion ── */
 export function usePrefersReducedMotion() {
   const [r, setR] = useState(false);
   useEffect(() => {
-    const mq   = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const mq = window.matchMedia('(prefers-reduced-motion: reduce)');
     const sync = () => setR(mq.matches);
     sync();
     mq.addEventListener('change', sync);
@@ -30,548 +18,701 @@ export function usePrefersReducedMotion() {
   return r;
 }
 
-/* ─── geometry ────────────────────────────────────────────────── */
-function haversine(a: LatLng, b: LatLng): number {
-  const R = 6_371_000, r = Math.PI / 180;
-  const dLat = (b[0] - a[0]) * r, dLng = (b[1] - a[1]) * r;
-  const h = Math.sin(dLat / 2) ** 2
-    + Math.cos(a[0] * r) * Math.cos(b[0] * r) * Math.sin(dLng / 2) ** 2;
-  return 2 * R * Math.asin(Math.sqrt(h));
-}
+/* ── constants (from AIMS BusRouteTracker verbatim) ── */
+const TRIP_SECONDS = 90;
+const SPEEDS = [1, 2, 5, 10] as const;
+type Speed = (typeof SPEEDS)[number];
+const CAMERA_EASE = 0.08;
+const ROTATE_EASE = 0.03;
+const FOLLOW_ZOOM = 14.2;
+const followZoom = (speed: Speed) => FOLLOW_ZOOM - Math.log2(speed) * 0.75;
+type CameraMode = 'follow' | 'free' | 'overview';
 
-function bearingDeg(a: LatLng, b: LatLng): number {
-  const r = Math.PI / 180, dLng = (b[1] - a[1]) * r;
-  const y = Math.sin(dLng) * Math.cos(b[0] * r);
-  const x = Math.cos(a[0] * r) * Math.sin(b[0] * r)
-    - Math.sin(a[0] * r) * Math.cos(b[0] * r) * Math.cos(dLng);
-  return (Math.atan2(y, x) * 180 / Math.PI + 360) % 360;
-}
-
-function buildGeo(route: BusRoute) {
-  const path  = (ROUTE_PATHS[route.routeNumber] ?? []) as LatLng[];
-  const stops = route.stops.map(stopPoint).filter((p): p is LatLng => !!p);
-
-  /* cumulative distance along path vertices */
-  const cum: number[] = [0];
-  for (let i = 1; i < path.length; i++)
-    cum.push(cum[i - 1] + haversine(path[i - 1], path[i]));
-  const total = cum[cum.length - 1] || 1;
-
-  /* snap each stop to its nearest vertex, monotone */
-  const geoFrac: number[] = [];
-  let cursor = 0;
-  for (const s of stops) {
-    let best = cursor, bestD = Infinity;
-    for (let i = cursor; i < path.length; i++) {
-      const d = haversine(path[i], s);
-      if (d < bestD) { bestD = d; best = i; }
-    }
-    geoFrac.push(cum[best] / total);
-    cursor = best;
-  }
-
-  /*
-   * Give each inter-stop leg equal wall-clock time (animFrac is evenly spaced
-   * 0…1) but map it to the real geographic position (geoFrac). Short urban legs
-   * become fully visible; long highway legs don't rush through either.
-   */
-  const n        = stops.length;
-  const animFrac = stops.map((_, i) => i / Math.max(n - 1, 1));
-
-  return { path, stops, cum, total, geoFrac, animFrac };
-}
-
-type Geo = ReturnType<typeof buildGeo>;
-
-/** Animation time t → geographic distance fraction. */
-function tToGeo(geo: Geo, t: number): number {
-  const { animFrac: af, geoFrac: gf } = geo;
-  if (!af.length) return t;
-  if (t <= af[0]) return gf[0];
-  if (t >= af[af.length - 1]) return gf[gf.length - 1];
-  for (let i = 1; i < af.length; i++) {
-    if (t <= af[i]) {
-      const f = (t - af[i - 1]) / (af[i] - af[i - 1] || 1);
-      return gf[i - 1] + f * (gf[i] - gf[i - 1]);
-    }
-  }
-  return gf[gf.length - 1];
-}
-
-function pointAt(geo: Geo, t: number): LatLng {
-  const target = tToGeo(geo, t) * geo.total;
-  let i = 1;
-  while (i < geo.cum.length - 1 && geo.cum[i] < target) i++;
-  const a = geo.path[i - 1], b = geo.path[i];
-  const span = geo.cum[i] - geo.cum[i - 1] || 1;
-  const f    = Math.min(Math.max((target - geo.cum[i - 1]) / span, 0), 1);
-  return [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f];
-}
-
-function pathUpTo(geo: Geo, t: number): LatLng[] {
-  const target = tToGeo(geo, t) * geo.total;
-  const out: LatLng[] = [];
-  for (let i = 0; i < geo.path.length; i++) {
-    if (geo.cum[i] <= target) { out.push(geo.path[i]); continue; }
-    const a = geo.path[i - 1], b = geo.path[i];
-    const span = geo.cum[i] - geo.cum[i - 1] || 1;
-    const f    = (target - geo.cum[i - 1]) / span;
-    out.push([a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f]);
-    break;
-  }
-  return out.length ? out : [geo.path[0]];
-}
-
-function bearingAt(geo: Geo, t: number): number {
-  const target = tToGeo(geo, t) * geo.total;
-  let i = 1;
-  while (i < geo.cum.length - 1 && geo.cum[i] < target) i++;
-  return bearingDeg(geo.path[Math.max(0, i - 1)], geo.path[i]);
-}
-
-/* ─── marker HTML ─────────────────────────────────────────────── */
-/*
- * Stop badge colours — matches AIMS LINE.light feature-state exactly:
- *   upcoming → white fill, navy stroke, navy text
- *   passed   → navy fill, navy stroke, white text
- *   current  → dark-navy fill (#0d2346), slate stroke (#9fb3cf), white text, larger
- */
-const STOP_PIN = (n: number, state: 'upcoming' | 'passed' | 'current') => {
-  const fill   = state === 'upcoming' ? '#ffffff' : state === 'passed' ? NAVY   : '#0d2346';
-  const stroke = state === 'current'  ? '#9fb3cf' : NAVY;
-  const color  = state === 'upcoming' ? NAVY      : '#ffffff';
-  const size   = state === 'current'  ? 26        : 22;
-  return (
-    `<span style="display:flex;align-items:center;justify-content:center;` +
-    `width:${size}px;height:${size}px;border-radius:50%;` +
-    `background:${fill};color:${color};border:2px solid ${stroke};` +
-    `font:700 11px/1 ui-monospace,monospace;` +
-    `box-shadow:0 2px 8px rgba(0,0,0,0.2)">${n}</span>`
-  );
+const colors = {
+  base: '#94a3b8',
+  progress: '#1f3351',
+  stop: {
+    upcoming: '#94a3b8',
+    current: '#e85d04',
+    passed: '#1f3351',
+  },
 };
 
-/*
- * Bus icon: real route photo in a circle that stays upright.
- * An orange direction arrow orbits outside to show heading.
- * Outer div rotates for bearing; inner photo div counter-rotates to stay level.
- */
-const BUS_ICON_HTML = (deg: number, imgSrc: string) =>
-  `<div style="width:52px;height:52px;position:relative;` +
-  `transform:rotate(${deg}deg);transform-origin:center;transition:transform .1s linear">` +
-  /* Direction arrow at 12 o'clock of the wrapper */
-  `<div style="position:absolute;top:-4px;left:50%;transform:translateX(-50%);` +
-  `width:0;height:0;border-left:5px solid transparent;border-right:5px solid transparent;` +
-  `border-bottom:9px solid ${ORANGE};filter:drop-shadow(0 1px 2px rgba(0,0,0,.4))"></div>` +
-  /* Photo circle, counter-rotated so photo stays upright */
-  `<div style="position:absolute;inset:6px;border-radius:50%;overflow:hidden;` +
-  `border:2.5px solid #fff;box-shadow:0 2px 10px rgba(0,0,0,.3);` +
-  `transform:rotate(${-deg}deg);transition:transform .1s linear">` +
-  `<img src="${imgSrc}" alt="" style="width:100%;height:100%;object-fit:cover;display:block"/>` +
-  `</div></div>`;
+/* ── geometry helpers ── */
+// ROUTE_PATHS is [lat,lng]; MapLibre needs [lng,lat]
+function toLngLat(c: [number, number]): [number, number] {
+  return [c[1], c[0]];
+}
 
-/* ══════════════════════════════ COMPONENT ════════════════════════ */
+function getRouteCoords(routeNumber: number): [number, number][] {
+  const path = ROUTE_PATHS[routeNumber];
+  if (!path || path.length < 2) {
+    // Fallback: straight line through stops from STOP_POINTS
+    return [];
+  }
+  return path.map(toLngLat);
+}
 
+function coordsLength(coords: [number, number][]): number {
+  let len = 0;
+  for (let i = 1; i < coords.length; i++) {
+    const dx = (coords[i][0] - coords[i - 1][0]) * Math.cos((coords[i][1] * Math.PI) / 180) * 111320;
+    const dy = (coords[i][1] - coords[i - 1][1]) * 111320;
+    len += Math.sqrt(dx * dx + dy * dy);
+  }
+  return len;
+}
+
+function positionAlong(coords: [number, number][], frac: number): [number, number] {
+  if (frac <= 0) return coords[0];
+  if (frac >= 1) return coords[coords.length - 1];
+  const total = coordsLength(coords);
+  const target = total * frac;
+  let accum = 0;
+  for (let i = 1; i < coords.length; i++) {
+    const dx = (coords[i][0] - coords[i - 1][0]) * Math.cos((coords[i][1] * Math.PI) / 180) * 111320;
+    const dy = (coords[i][1] - coords[i - 1][1]) * 111320;
+    const seg = Math.sqrt(dx * dx + dy * dy);
+    if (accum + seg >= target) {
+      const t = (target - accum) / seg;
+      return [
+        coords[i - 1][0] + (coords[i][0] - coords[i - 1][0]) * t,
+        coords[i - 1][1] + (coords[i][1] - coords[i - 1][1]) * t,
+      ];
+    }
+    accum += seg;
+  }
+  return coords[coords.length - 1];
+}
+
+function bearingBetween(a: [number, number], b: [number, number]): number {
+  const dLng = b[0] - a[0];
+  const dLat = b[1] - a[1];
+  return (Math.atan2(dLng, dLat) * 180) / Math.PI;
+}
+
+function headingOver(coords: [number, number][], frac: number, lookBack: number, lookAhead: number): number {
+  const a = positionAlong(coords, Math.max(0, frac - lookBack));
+  const b = positionAlong(coords, Math.min(1, frac + lookAhead));
+  return bearingBetween(a, b);
+}
+
+// Map stop names → fraction along route
+function stopFracs(route: BusRoute, coords: [number, number][]): number[] {
+  const total = coordsLength(coords);
+  return route.stops.map((name) => {
+    const pt = stopPoint(name) ?? (name === 'MLRIT' ? CAMPUS : null);
+    if (!pt) return -1;
+    const ll: [number, number] = [pt[1], pt[0]];
+    // Find closest point along the route
+    let best = 0;
+    let bestDist = Infinity;
+    let accum = 0;
+    for (let i = 1; i < coords.length; i++) {
+      const dx = (coords[i][0] - coords[i - 1][0]) * Math.cos((coords[i][1] * Math.PI) / 180) * 111320;
+      const dy = (coords[i][1] - coords[i - 1][1]) * 111320;
+      const seg = Math.sqrt(dx * dx + dy * dy);
+      // Project ll onto segment
+      const ux = (ll[0] - coords[i - 1][0]) * Math.cos((coords[i][1] * Math.PI) / 180) * 111320;
+      const uy = (ll[1] - coords[i - 1][1]) * 111320;
+      const dot = (ux * dx + uy * dy) / (seg * seg || 1);
+      const t = Math.max(0, Math.min(1, dot));
+      const px = ux - dx * t;
+      const py = uy - dy * t;
+      const dist = Math.sqrt(px * px + py * py);
+      if (dist < bestDist) {
+        bestDist = dist;
+        best = (accum + seg * t) / total;
+      }
+      accum += seg;
+    }
+    return best;
+  });
+}
+
+function lerp(a: number, b: number, t: number) { return a + (b - a) * t; }
+function lerpLngLat(
+  a: [number, number], b: [number, number], t: number
+): [number, number] {
+  return [lerp(a[0], b[0], t), lerp(a[1], b[1], t)];
+}
+function shortestBearingLerp(a: number, b: number, t: number): number {
+  let diff = ((b - a) % 360 + 540) % 360 - 180;
+  return a + diff * t;
+}
+
+/* ── component ── */
 export default function TransportRouteMap({ route }: { route: BusRoute }) {
-  const prefersReduced = usePrefersReducedMotion();
+  const mapRef = useRef<HTMLDivElement>(null);
+  const mapInstanceRef = useRef<import('maplibre-gl').Map | null>(null);
+  const busLayerRef = useRef<import('@/lib/busLayer').BusLayerHandle | null>(null);
+  const rafRef = useRef<number>(0);
+  const startTimeRef = useRef<number | null>(null);
+  const pausedAtRef = useRef<number>(0);
+  const speedRef = useRef<Speed>(1);
+  const cameraModeRef = useRef<CameraMode>('follow');
 
-  /* refs */
-  const hostRef   = useRef<HTMLDivElement>(null);
-  const LRef      = useRef<Leaflet | null>(null);
-  const mapRef    = useRef<LMap | null>(null);
-  const geoRef    = useRef<Geo | null>(null);
-  const rafRef    = useRef<number | null>(null);
-  const lastRef   = useRef(0);
-  const sliderRef = useRef<HTMLInputElement>(null);
-  const baseRef   = useRef<LPolyline | null>(null);
-  const progRef   = useRef<LPolyline | null>(null);
-  const pinsRef   = useRef<LMarker[]>([]);
-  const busRef    = useRef<LMarker | null>(null);
-  const busElRef  = useRef<HTMLElement | null>(null);
+  // Camera lerp state
+  const camCenterRef = useRef<[number, number]>([78.44, 17.59]);
+  const camZoomRef = useRef<number>(FOLLOW_ZOOM);
+  const camPitchRef = useRef<number>(0);
+  const camBearingRef = useRef<number>(0);
+  const mapReadyRef = useRef(false);
 
-  /* state */
-  const [ready,    setReady]    = useState(false);
-  const [playing,  setPlaying]  = useState(false);
-  const [speed,    setSpeed]    = useState<typeof SPEEDS[number]>(1);
-  const [atStop,   setAtStop]   = useState(0);
-  const [progress, setProgress] = useState(0);          // t ∈ [0,1]
-  const [view,     setView]     = useState<'overview' | 'follow'>('overview');
+  const [playing, setPlaying] = useState(true);
+  const [speed, setSpeedState] = useState<Speed>(1);
+  const [cameraMode, setCameraMode] = useState<CameraMode>('follow');
+  const [progress, setProgress] = useState(0);
+  const [loaded, setLoaded] = useState(false);
 
-  const geo = useMemo(() => buildGeo(route), [route]);
+  const coords = useRef<[number, number][]>([]);
+  const fracs = useRef<number[]>([]);
 
-  /* AIMS label logic: Starts at / Passed / Arrived */
-  const labelText = progress >= 1
-    ? 'Arrived'
-    : (atStop === 0 && progress < 0.01 ? 'Starts at' : 'Passed');
-
-  /* ── boot Leaflet (once) ── */
-  useEffect(() => {
-    let cancelled = false;
-    import('leaflet').then(mod => {
-      const L = (mod.default ?? mod) as unknown as Leaflet;
-      if (cancelled || !hostRef.current) return;
-      LRef.current = L;
-      const map = L.map(hostRef.current, {
-        zoomControl: false, scrollWheelZoom: false, preferCanvas: true,
-      });
-      L.control.zoom({ position: 'topright' }).addTo(map);
-      L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
-        maxZoom: 19,
-        attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
-      }).addTo(map);
-      mapRef.current = map;
-      setReady(true);
-    });
-    return () => {
-      cancelled = true;
-      if (rafRef.current) cancelAnimationFrame(rafRef.current);
-      mapRef.current?.remove();
-      mapRef.current = null;
-      baseRef.current = null; progRef.current = null;
-      pinsRef.current = []; busRef.current = null; busElRef.current = null;
-    };
+  /* ── stop badge state for display ── */
+  const getStopStatus = useCallback((i: number, p: number): 'passed' | 'current' | 'upcoming' => {
+    const f = fracs.current[i];
+    if (f < 0) return 'upcoming';
+    const nextF = fracs.current[i + 1] ?? 1;
+    if (p >= nextF) return 'passed';
+    if (p >= f) return 'current';
+    return 'upcoming';
   }, []);
 
-  /* ── rebuild layers when route changes ── */
-  useEffect(() => {
-    const L = LRef.current, map = mapRef.current;
-    if (!L || !map || !ready || geo.path.length < 2) return;
-    geoRef.current = geo;
-
-    baseRef.current?.remove();
-    progRef.current?.remove();
-    pinsRef.current.forEach(m => m.remove());
-    busRef.current?.remove();
-    pinsRef.current = [];
-
-    /* Base route — muted, matches AIMS base opacity */
-    const base = L.polyline(geo.path, {
-      color: NAVY, weight: 5, opacity: 0.3, lineJoin: 'round', lineCap: 'round',
-    }).addTo(map);
-    baseRef.current = base;
-
-    /* Progress line — solid navy, grows with bus (matches AIMS progress colour) */
-    const prog = L.polyline([geo.path[0]], {
-      color: NAVY, weight: 5, opacity: 1, lineJoin: 'round', lineCap: 'round',
-    }).addTo(map);
-    progRef.current = prog;
-
-    map.fitBounds(base.getBounds(), { padding: [40, 40], animate: false });
-
-    /* Stop pins */
-    pinsRef.current = geo.stops.map((pos, i) =>
-      L.marker(pos, {
-        icon: L.divIcon({
-          className: '',
-          html: STOP_PIN(i + 1, i === 0 ? 'current' : 'upcoming'),
-          iconSize: [22, 22], iconAnchor: [11, 11],
-        }),
-        title: `${i + 1}. ${route.stops[i]}`,
-        keyboard: true,
-        zIndexOffset: i === 0 ? 500 : 0,
-      }).addTo(map)
-    );
-
-    /* Bus marker with real route photo */
-    const ext    = route.routeNumber === 2 ? 'jpg' : 'png';
-    const imgSrc = `/images/campus/transport/buses/Route ${route.routeNumber} Bus.${ext}`;
-    const bus    = L.marker(geo.path[0], {
-      icon: L.divIcon({
-        className: '',
-        html: BUS_ICON_HTML(0, imgSrc),
-        iconSize: [52, 52], iconAnchor: [26, 26],
-      }),
-      zIndexOffset: 2000,
-      interactive: false,
-    }).addTo(map);
-    busRef.current = bus;
-    busElRef.current = bus.getElement() as HTMLElement | null;
-
-    setAtStop(0); setProgress(0); setPlaying(false); setView('overview');
-    if (sliderRef.current) sliderRef.current.value = '0';
-  }, [geo, ready, route]);
-
-  /* ── update pin states when atStop changes ── */
-  useEffect(() => {
-    const L = LRef.current;
-    if (!L) return;
-    pinsRef.current.forEach((marker, i) => {
-      const state: 'passed' | 'current' | 'upcoming' =
-        i < atStop ? 'passed' : i === atStop ? 'current' : 'upcoming';
-      marker.setIcon(L.divIcon({
-        className: '',
-        html: STOP_PIN(i + 1, state),
-        iconSize:   state === 'current' ? [26, 26] : [22, 22],
-        iconAnchor: state === 'current' ? [13, 13] : [11, 11],
-      }));
-      (marker as unknown as { setZIndexOffset(n: number): void })
-        .setZIndexOffset(state === 'current' ? 500 : 0);
-    });
-  }, [atStop, ready]);
-
-  /* ── paint: advance bus, grow progress line, follow camera ── */
-  const paint = (t: number, forceStop?: number) => {
-    const g = geoRef.current, map = mapRef.current;
-    if (!g) return;
-
-    const pos = pointAt(g, t);
-    const deg = bearingAt(g, t);
-
-    busRef.current?.setLatLng(pos);
-
-    /* Direct DOM style mutation — no icon recreation per frame */
-    const el = busElRef.current;
-    if (el) {
-      const outer = el.firstElementChild as HTMLElement | null;
-      const inner = outer?.lastElementChild as HTMLElement | null;
-      if (outer) outer.style.transform = `rotate(${deg}deg)`;
-      if (inner) inner.style.transform = `rotate(${-deg}deg)`;
+  /* ── jump to stop ── */
+  const jumpToStop = useCallback((i: number) => {
+    const f = fracs.current[i];
+    if (f < 0 || !mapInstanceRef.current) return;
+    const totalMs = (TRIP_SECONDS * 1000) / speedRef.current;
+    pausedAtRef.current = f * totalMs;
+    if (startTimeRef.current !== null) {
+      startTimeRef.current = performance.now() - pausedAtRef.current;
     }
+    setProgress(f);
 
-    progRef.current?.setLatLngs(pathUpTo(g, t) as [number, number][]);
+    if (cameraModeRef.current !== 'free') {
+      const pos = positionAlong(coords.current, f);
+      mapInstanceRef.current.easeTo({ center: pos, zoom: followZoom(speedRef.current), pitch: 45, duration: 600 });
+    }
+  }, []);
 
-    if (view === 'follow' && !prefersReduced)
-      map?.panTo(pos, { animate: true, duration: 0.1, easeLinearity: 1 });
-
-    if (sliderRef.current)
-      sliderRef.current.value = String(Math.round(t * 1000));
-
-    setProgress(t);
-
-    const reached = forceStop ?? g.animFrac.reduce(
-      (acc, o, i) => (t + 1e-4 >= o ? i : acc), 0,
-    );
-    setAtStop(cur => cur === reached ? cur : reached);
-  };
-
-  /* ── playback rAF loop ── */
+  /* ── init map ── */
   useEffect(() => {
-    if (!playing || prefersReduced) return;
-    lastRef.current = performance.now();
-    const tick = (now: number) => {
-      const dt   = now - lastRef.current;
-      lastRef.current = now;
-      const next = Math.min(
-        Number(sliderRef.current?.value ?? 0) / 1000 + (dt * speed) / TRIP_MS, 1,
-      );
-      paint(next);
-      if (next >= 1) { setPlaying(false); return; }
-      rafRef.current = requestAnimationFrame(tick);
+    if (!mapRef.current) return;
+
+    let destroyed = false;
+
+    // Compute route geometry
+    const c = getRouteCoords(route.routeNumber);
+    coords.current = c.length >= 2 ? c : [
+      ...(route.stops.slice(0, -1).map(s => { const p = stopPoint(s); return p ? [p[1], p[0]] as [number,number] : null; }).filter(Boolean) as [number,number][]),
+      [CAMPUS[1], CAMPUS[0]],
+    ];
+    fracs.current = stopFracs(route, coords.current);
+
+    const initCenter = coords.current.length > 0
+      ? positionAlong(coords.current, 0)
+      : [78.44, 17.59] as [number, number];
+
+    // Bounds for overview
+    const allLng = coords.current.map(c => c[0]);
+    const allLat = coords.current.map(c => c[1]);
+    const bounds: [[number,number],[number,number]] = [
+      [Math.min(...allLng) - 0.02, Math.min(...allLat) - 0.02],
+      [Math.max(...allLng) + 0.02, Math.max(...allLat) + 0.02],
+    ];
+
+    (async () => {
+      const maplibre = await import('maplibre-gl');
+
+      // Set worker URL to avoid Vite-specific import
+      try {
+        maplibre.setWorkerUrl('https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl-worker.mjs');
+      } catch {}
+
+      if (destroyed) return;
+
+      const map = new maplibre.Map({
+        container: mapRef.current!,
+        style: 'https://basemaps.cartocdn.com/gl/positron-gl-style/style.json',
+        center: initCenter,
+        zoom: 11,
+        pitch: 0,
+        bearing: 0,
+        cooperativeGestures: true,
+        antialias: true,
+      });
+
+      mapInstanceRef.current = map;
+
+      map.addControl(new maplibre.NavigationControl(), 'top-right');
+
+      map.on('load', async () => {
+        if (destroyed) return;
+
+        // Route line source (line-gradient requires line-progress)
+        map.addSource('route', {
+          type: 'geojson',
+          lineMetrics: true,
+          data: {
+            type: 'Feature',
+            geometry: { type: 'LineString', coordinates: coords.current },
+            properties: {},
+          },
+        });
+
+        map.addLayer({
+          id: 'route-line',
+          type: 'line',
+          source: 'route',
+          layout: { 'line-join': 'round', 'line-cap': 'round' },
+          paint: {
+            'line-color': colors.base,
+            'line-width': 4,
+            'line-gradient': [
+              'step',
+              ['line-progress'],
+              colors.progress,
+              1e-6,
+              colors.base,
+            ] as any,
+          },
+        });
+
+        // Stop dots source
+        const stopFeatures = route.stops
+          .map((name, i) => {
+            const pt = stopPoint(name) ?? (name === 'MLRIT' ? CAMPUS : null);
+            if (!pt) return null;
+            return {
+              type: 'Feature' as const,
+              id: i,
+              geometry: { type: 'Point' as const, coordinates: [pt[1], pt[0]] },
+              properties: { name, index: i },
+            };
+          })
+          .filter(Boolean);
+
+        map.addSource('stops', {
+          type: 'geojson',
+          data: { type: 'FeatureCollection', features: stopFeatures as any[] },
+        });
+
+        // Stop circle layers
+        map.addLayer({
+          id: 'stop-circle-bg',
+          type: 'circle',
+          source: 'stops',
+          paint: {
+            'circle-radius': 8,
+            'circle-color': [
+              'case',
+              ['==', ['feature-state', 'status'], 'current'], colors.stop.current,
+              ['==', ['feature-state', 'status'], 'passed'], colors.stop.passed,
+              colors.stop.upcoming,
+            ],
+            'circle-stroke-width': 2,
+            'circle-stroke-color': '#ffffff',
+          },
+        });
+
+        map.addLayer({
+          id: 'stop-circle',
+          type: 'circle',
+          source: 'stops',
+          paint: {
+            'circle-radius': 5,
+            'circle-color': '#ffffff',
+          },
+        });
+
+        // Click on stop dot
+        map.on('click', 'stop-circle-bg', (e) => {
+          const idx = e.features?.[0]?.properties?.index;
+          if (typeof idx === 'number') jumpToStop(idx);
+        });
+        map.on('mouseenter', 'stop-circle-bg', () => { map.getCanvas().style.cursor = 'pointer'; });
+        map.on('mouseleave', 'stop-circle-bg', () => { map.getCanvas().style.cursor = ''; });
+
+        // 3D bus layer
+        const { createBusLayer } = await import('@/lib/busLayer');
+        const busHandle = createBusLayer('bus-3d-model', speedRef.current);
+        busLayerRef.current = busHandle;
+        map.addLayer(busHandle.layer);
+
+        // Camera listen: free mode on drag
+        map.on('dragstart', () => {
+          if (cameraModeRef.current === 'follow') {
+            cameraModeRef.current = 'free';
+            setCameraMode('free');
+          }
+        });
+
+        mapReadyRef.current = true;
+        setLoaded(true);
+
+        // Fit to route bounds initially in overview
+        map.fitBounds(bounds, { padding: 60, duration: 800 });
+        setTimeout(() => { cameraModeRef.current = 'follow'; setCameraMode('follow'); }, 900);
+      });
+    })();
+
+    return () => {
+      destroyed = true;
+      cancelAnimationFrame(rafRef.current);
+      mapInstanceRef.current?.remove();
+      mapInstanceRef.current = null;
+      busLayerRef.current = null;
+      mapReadyRef.current = false;
     };
-    rafRef.current = requestAnimationFrame(tick);
-    return () => { if (rafRef.current) cancelAnimationFrame(rafRef.current); };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [playing, speed, prefersReduced, view]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [route.routeNumber]);
 
-  /* ── fit bounds when switching to overview ── */
+  /* ── animation loop ── */
   useEffect(() => {
-    const g = geoRef.current, map = mapRef.current, L = LRef.current;
-    if (!g || !map || !L || view !== 'overview') return;
-    map.fitBounds(L.latLngBounds(g.path as [number, number][]), {
-      padding: [40, 40], animate: true, duration: 0.6,
-    });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [view]);
+    if (!loaded) return;
 
-  /* ── helpers ── */
-  const jumpToStop = (i: number) => {
-    const g = geoRef.current;
-    if (!g) return;
-    const c = Math.min(Math.max(i, 0), g.stops.length - 1);
-    setAtStop(c);
-    paint(g.animFrac[c], c);
-  };
+    let isPlaying = playing;
+    speedRef.current = speed;
+    cameraModeRef.current = cameraMode;
 
-  const onPlay = () => {
-    if (prefersReduced) {
-      jumpToStop(atStop + 1 >= route.stops.length ? 0 : atStop + 1);
+    if (!isPlaying) {
+      cancelAnimationFrame(rafRef.current);
       return;
     }
-    if (Number(sliderRef.current?.value ?? 0) >= 995) paint(0);
-    if (!playing && view === 'overview') setView('follow');
+
+    const totalMs = (TRIP_SECONDS * 1000) / speed;
+    if (startTimeRef.current === null) {
+      startTimeRef.current = performance.now() - pausedAtRef.current;
+    } else {
+      startTimeRef.current = performance.now() - pausedAtRef.current;
+    }
+
+    const tick = (now: number) => {
+      const elapsed = now - (startTimeRef.current ?? now);
+      let p = Math.min(elapsed / totalMs, 1);
+
+      if (p >= 1) {
+        // Loop: restart
+        startTimeRef.current = now;
+        pausedAtRef.current = 0;
+        p = 0;
+      }
+
+      setProgress(p);
+
+      const map = mapInstanceRef.current;
+      const bus = busLayerRef.current;
+      if (!map || !bus || !mapReadyRef.current) {
+        rafRef.current = requestAnimationFrame(tick);
+        return;
+      }
+
+      const position = positionAlong(coords.current, p);
+      const spd = speedRef.current;
+
+      const lookBack = Math.max(0.04, 0.02 * Math.sqrt(spd));
+      const lookAhead = Math.max(0.05, 0.035 * Math.sqrt(spd));
+      const heading = headingOver(coords.current, p, lookBack, lookAhead);
+
+      bus.setPosition(position, heading);
+      bus.setSpeed(spd);
+
+      // Update line gradient
+      try {
+        map.setPaintProperty('route-line', 'line-gradient', [
+          'step',
+          ['line-progress'],
+          colors.progress,
+          Math.max(p, 1e-6),
+          colors.base,
+        ] as any);
+      } catch {}
+
+      // Update stop feature-state badges
+      const n = route.stops.length;
+      for (let i = 0; i < n; i++) {
+        const f = fracs.current[i];
+        if (f < 0) continue;
+        const nextF = fracs.current[i + 1] ?? 1;
+        const status = p >= nextF ? 'passed' : p >= f ? 'current' : 'upcoming';
+        try {
+          map.setFeatureState({ source: 'stops', id: i }, { status });
+        } catch {}
+      }
+
+      // Camera
+      const mode = cameraModeRef.current;
+      if (mode === 'follow') {
+        const viewLookBack = 0.08 * Math.sqrt(spd);
+        const viewLookAhead = 0.35 * Math.sqrt(spd);
+        const viewHeading = headingOver(coords.current, p, viewLookBack, viewLookAhead);
+
+        const targetCenter = position;
+        const targetZoom = followZoom(spd);
+        const targetPitch = 45;
+        const targetBearing = viewHeading;
+
+        camCenterRef.current = lerpLngLat(camCenterRef.current, targetCenter, CAMERA_EASE);
+        camZoomRef.current = lerp(camZoomRef.current, targetZoom, CAMERA_EASE);
+        camPitchRef.current = lerp(camPitchRef.current, targetPitch, CAMERA_EASE);
+        camBearingRef.current = shortestBearingLerp(camBearingRef.current, targetBearing, ROTATE_EASE);
+
+        map.jumpTo({
+          center: camCenterRef.current,
+          zoom: camZoomRef.current,
+          pitch: camPitchRef.current,
+          bearing: camBearingRef.current,
+        });
+      }
+
+      rafRef.current = requestAnimationFrame(tick);
+    };
+
+    rafRef.current = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(rafRef.current);
+  }, [playing, speed, cameraMode, loaded, route.stops]);
+
+  /* ── pause: ease to bus ── */
+  useEffect(() => {
+    if (!playing && loaded && mapReadyRef.current && mapInstanceRef.current) {
+      const p = pausedAtRef.current / ((TRIP_SECONDS * 1000) / speedRef.current);
+      const position = positionAlong(coords.current, p);
+      const viewHeading = headingOver(coords.current, p, 0.08, 0.35);
+      mapInstanceRef.current.easeTo({
+        center: position,
+        zoom: followZoom(speedRef.current),
+        pitch: 45,
+        bearing: viewHeading,
+        duration: 600,
+      });
+    }
+  }, [playing, loaded]);
+
+  /* ── handlers ── */
+  const handlePlayPause = () => {
+    if (playing) {
+      // Pause: record elapsed
+      const totalMs = (TRIP_SECONDS * 1000) / speedRef.current;
+      if (startTimeRef.current !== null) {
+        pausedAtRef.current = Math.min(performance.now() - startTimeRef.current, totalMs);
+      }
+      startTimeRef.current = null;
+    }
     setPlaying(p => !p);
   };
 
-  const onRestart = () => { setPlaying(false); paint(0); };
+  const handleRestart = () => {
+    pausedAtRef.current = 0;
+    startTimeRef.current = null;
+    setProgress(0);
+    setPlaying(true);
+  };
 
-  const hasMap = geo.path.length > 1;
+  const handleScrub = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const frac = Number(e.target.value) / 1000;
+    const totalMs = (TRIP_SECONDS * 1000) / speedRef.current;
+    pausedAtRef.current = frac * totalMs;
+    if (startTimeRef.current !== null) {
+      startTimeRef.current = performance.now() - pausedAtRef.current;
+    }
+    setProgress(frac);
+  };
+
+  const handleSpeed = () => {
+    const idx = SPEEDS.indexOf(speed);
+    const next = SPEEDS[(idx + 1) % SPEEDS.length];
+    busLayerRef.current?.setSpeed(next);
+    // Recalculate start time for new speed
+    const oldTotalMs = (TRIP_SECONDS * 1000) / speed;
+    const oldElapsed = startTimeRef.current !== null
+      ? Math.min(performance.now() - startTimeRef.current, oldTotalMs)
+      : pausedAtRef.current;
+    const newFrac = oldElapsed / oldTotalMs;
+    const newTotalMs = (TRIP_SECONDS * 1000) / next;
+    pausedAtRef.current = newFrac * newTotalMs;
+    if (startTimeRef.current !== null) {
+      startTimeRef.current = performance.now() - pausedAtRef.current;
+    }
+    speedRef.current = next;
+    setSpeedState(next);
+  };
+
+  const handleCameraMode = (mode: CameraMode) => {
+    cameraModeRef.current = mode;
+    setCameraMode(mode);
+    const map = mapInstanceRef.current;
+    if (!map || !mapReadyRef.current) return;
+    if (mode === 'overview') {
+      const allLng = coords.current.map(c => c[0]);
+      const allLat = coords.current.map(c => c[1]);
+      const bounds: [[number,number],[number,number]] = [
+        [Math.min(...allLng) - 0.02, Math.min(...allLat) - 0.02],
+        [Math.max(...allLng) + 0.02, Math.max(...allLat) + 0.02],
+      ];
+      map.fitBounds(bounds, { padding: 60, duration: 800, pitch: 0, bearing: 0 });
+      camPitchRef.current = 0;
+      camBearingRef.current = 0;
+    } else if (mode === 'follow') {
+      camCenterRef.current = map.getCenter().toArray() as [number, number];
+      camZoomRef.current = map.getZoom();
+      camPitchRef.current = map.getPitch();
+      camBearingRef.current = map.getBearing();
+    }
+  };
+
+  /* ── stop list entry status ── */
+  const getStatus = (i: number) => getStopStatus(i, progress);
 
   return (
     <>
-      {/* ════════════════════════════════════════════════════════════
-          MAP CANVAS
-          Matches AIMS exactly:
-            h-[420px] on mobile, sm:h-[520px] on sm+
-            overflow-hidden rounded-2xl border border-[#e5e7eb] bg-[#eef1f5]
-          ════════════════════════════════════════════════════════════ */}
-      {hasMap && (
-        <div className="relative mt-5 h-[420px] overflow-hidden rounded-2xl border border-[#e5e7eb] bg-[#eef1f5] sm:h-[520px]">
-          <div ref={hostRef} className="h-full w-full" />
+      {/* Map — h-[420px] sm:h-[520px] matches AIMS exactly */}
+      <div className="relative mt-5 h-[420px] overflow-hidden rounded-2xl sm:h-[520px]">
+        <div ref={mapRef} className="absolute inset-0" />
 
-          {/* Status label — matches AIMS: backdrop-blur, shadow-sm */}
-          <div className="pointer-events-none absolute left-3 top-3 z-[500] max-w-[70%] rounded-full border border-[#e5e7eb] bg-white/90 px-3.5 py-1.5 text-xs font-semibold text-[#162740] shadow-sm backdrop-blur">
-            <span className="text-[#64748b]">{labelText} · </span>
-            {route.stops[atStop]}
+        {!loaded && (
+          <div className="absolute inset-0 flex items-center justify-center bg-[#f8fafc]">
+            <div className="h-8 w-8 animate-spin rounded-full border-2 border-[#1f3351] border-t-transparent" />
           </div>
-        </div>
-      )}
+        )}
 
-      {/* ════════════════════════════════════════════════════════════
-          CONTROLS BAR
-          Matches AIMS: mt-3 flex flex-wrap items-center gap-2 sm:gap-3
-            rounded-2xl border border-[#e5e7eb] bg-[#f8fafc] p-2
-          Order: play · restart · slider · [view pill] · [speed pill]
-          ════════════════════════════════════════════════════════════ */}
-      <div className="mt-3 flex flex-wrap items-center gap-2 rounded-2xl border border-[#e5e7eb] bg-[#f8fafc] p-2 sm:gap-3">
-
-        {/* Play / Pause — matches AIMS: h-10 w-10 rounded-full bg-[#1f3351] hover:bg-[#162740] active:scale-95 */}
-        <button
-          type="button"
-          onClick={onPlay}
-          aria-label={playing ? 'Pause' : 'Play'}
-          className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#1f3351] text-white transition hover:bg-[#162740] active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1f3351]/50"
-        >
-          {playing ? (
-            <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true">
-              <rect x="6" y="5" width="4" height="14" rx="1" />
-              <rect x="14" y="5" width="4" height="14" rx="1" />
-            </svg>
-          ) : (
-            <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true">
-              <path d="M8 5v14l11-7z" />
-            </svg>
-          )}
-        </button>
-
-        {/* Restart — matches AIMS: h-9 w-9 rounded-full hover:bg-slate-100 */}
-        <button
-          type="button"
-          onClick={onRestart}
-          aria-label="Restart"
-          className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-[#475569] transition hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1f3351]/50"
-        >
-          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-            <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
-            <path d="M3 3v5h5" />
-          </svg>
-        </button>
-
-        {/* Scrub slider — matches AIMS: h-1.5 min-w-[120px] flex-1 accent-[#1f3351] */}
-        <input
-          ref={sliderRef}
-          type="range"
-          min={0}
-          max={1000}
-          defaultValue={0}
-          aria-label="Trip progress"
-          onChange={e => { setPlaying(false); paint(Number(e.target.value) / 1000); }}
-          className="h-1.5 min-w-[120px] flex-1 cursor-pointer accent-[#1f3351]"
-        />
-
-        {/* View pill — matches AIMS second pill group: rounded-full bg-white p-1 ring-1 ring-[#e5e7eb] */}
-        <div
-          className="flex items-center gap-0.5 rounded-full bg-white p-1 ring-1 ring-[#e5e7eb]"
-          role="group"
-          aria-label="Map view"
-        >
-          {(['overview', 'follow'] as const).map(v => (
+        {/* Camera mode pill — top-left */}
+        {loaded && (
+          <div className="pointer-events-auto absolute left-3 top-3 z-10 flex overflow-hidden rounded-xl border border-[#e5e7eb] bg-white shadow-sm">
             <button
-              key={v}
               type="button"
-              onClick={() => setView(v)}
-              aria-pressed={view === v}
-              className={`rounded-full px-2.5 py-1.5 text-xs font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1f3351]/50 ${
-                view === v
+              onClick={() => handleCameraMode('follow')}
+              className={`flex items-center gap-1.5 px-3 py-2 text-xs font-semibold transition ${
+                cameraMode === 'follow'
                   ? 'bg-[#1f3351] text-white'
-                  : 'text-[#475569] hover:bg-slate-100 hover:text-[#1f3351]'
+                  : 'text-[#64748b] hover:bg-[#f1f5f9]'
               }`}
+              title="Follow bus"
             >
-              {v === 'overview' ? 'Map' : 'Follow'}
+              <Locate className="h-3.5 w-3.5" />
+              Follow
             </button>
-          ))}
-        </div>
-
-        {/* Speed pill — matches AIMS: identical structure to view pill */}
-        <div
-          className="flex items-center gap-0.5 rounded-full bg-white p-1 ring-1 ring-[#e5e7eb]"
-          role="group"
-          aria-label="Playback speed"
-        >
-          {SPEEDS.map(s => (
             <button
-              key={s}
               type="button"
-              onClick={() => setSpeed(s)}
-              aria-pressed={speed === s}
-              className={`rounded-full px-2.5 py-1.5 text-xs font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1f3351]/50 ${
-                speed === s
+              onClick={() => handleCameraMode('free')}
+              className={`flex items-center gap-1.5 border-x border-[#e5e7eb] px-3 py-2 text-xs font-semibold transition ${
+                cameraMode === 'free'
                   ? 'bg-[#1f3351] text-white'
-                  : 'text-[#475569] hover:bg-slate-100 hover:text-[#1f3351]'
+                  : 'text-[#64748b] hover:bg-[#f1f5f9]'
               }`}
+              title="Free camera"
             >
-              {s}×
+              <Compass className="h-3.5 w-3.5" />
+              Free
             </button>
-          ))}
-        </div>
-      </div>
+            <button
+              type="button"
+              onClick={() => handleCameraMode('overview')}
+              className={`flex items-center gap-1.5 px-3 py-2 text-xs font-semibold transition ${
+                cameraMode === 'overview'
+                  ? 'bg-[#1f3351] text-white'
+                  : 'text-[#64748b] hover:bg-[#f1f5f9]'
+              }`}
+              title="Route overview"
+            >
+              <MapIcon className="h-3.5 w-3.5" />
+              Overview
+            </button>
+          </div>
+        )}
 
-      {/* ════════════════════════════════════════════════════════════
-          STOP LIST
-          Matches AIMS exactly:
-            mt-5 grid grid-cols-1 gap-1.5 sm:grid-cols-2 xl:grid-cols-3
-          Stop item: flex gap-3 rounded-xl border px-3 py-2 text-sm
-          Active:   border-[#1f3351] bg-[#1f3351] text-white
-          Others:   border-transparent hover:border-[#e5e7eb] hover:bg-slate-50
-          Badge:    h-6 w-6 rounded-full text-[11px] font-bold
-          ════════════════════════════════════════════════════════════ */}
-      <p className="sr-only" role="status" aria-live="polite">
-        Stop {atStop + 1} of {route.stops.length}: {route.stops[atStop]}
-      </p>
-      <ol className="mt-5 grid grid-cols-1 gap-1.5 sm:grid-cols-2 xl:grid-cols-3">
-        {route.stops.map((stop, i) => {
-          const isActive = i === atStop;
-          const isPassed = i < atStop;
-          return (
-            <li key={`${route.id}-s-${i}`}>
+        {/* Playback controls — bottom */}
+        {loaded && (
+          <div className="pointer-events-auto absolute bottom-3 left-3 right-3 z-10">
+            <div className="flex items-center gap-2 rounded-2xl border border-[#e5e7eb] bg-white/90 px-3 py-2 shadow-sm backdrop-blur-sm">
+              {/* Restart */}
               <button
                 type="button"
-                onClick={() => { setPlaying(false); jumpToStop(i); }}
-                aria-current={isActive ? 'step' : undefined}
-                className={`flex w-full items-center gap-3 rounded-xl border px-3 py-2 text-left text-sm transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1f3351]/50 ${
-                  isActive
-                    ? 'border-[#1f3351] bg-[#1f3351] text-white'
-                    : 'border-transparent hover:border-[#e5e7eb] hover:bg-slate-50'
-                }`}
+                onClick={handleRestart}
+                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-[#64748b] transition hover:bg-[#f1f5f9] hover:text-[#1f3351]"
+                title="Restart"
               >
-                {/* Badge — h-6 w-6, matches AIMS exactly */}
+                <RotateCcw className="h-4 w-4" />
+              </button>
+
+              {/* Play / Pause */}
+              <button
+                type="button"
+                onClick={handlePlayPause}
+                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#1f3351] text-white transition hover:bg-[#0d2346]"
+                title={playing ? 'Pause' : 'Play'}
+              >
+                {playing ? <Pause className="h-4 w-4" /> : <Play className="h-4 w-4" />}
+              </button>
+
+              {/* Scrub slider */}
+              <input
+                type="range"
+                min={0}
+                max={1000}
+                value={Math.round(progress * 1000)}
+                onChange={handleScrub}
+                className="h-1.5 flex-1 cursor-pointer accent-[#1f3351]"
+                aria-label="Route progress"
+              />
+
+              {/* Speed */}
+              <button
+                type="button"
+                onClick={handleSpeed}
+                className="flex h-8 shrink-0 items-center justify-center rounded-lg border border-[#e5e7eb] px-2.5 text-xs font-bold tabular-nums text-[#1f3351] transition hover:border-[#1f3351]"
+                title="Change speed"
+              >
+                {speed}×
+              </button>
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* Stop list — matches AIMS: grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 */}
+      <ul className="mt-4 grid grid-cols-1 gap-1 sm:grid-cols-2 xl:grid-cols-3">
+        {route.stops.map((name, i) => {
+          const status = getStatus(i);
+          return (
+            <li key={`${name}-${i}`}>
+              <button
+                type="button"
+                onClick={() => jumpToStop(i)}
+                className="group flex w-full items-center gap-2.5 rounded-xl border border-transparent px-3 py-2 text-left text-sm transition hover:border-[#e5e7eb] hover:bg-slate-50"
+              >
+                {/* Stop badge */}
                 <span
-                  className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[11px] font-bold ${
-                    isActive
-                      ? 'bg-white text-[#1f3351]'
-                      : isPassed
+                  className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[10px] font-bold transition ${
+                    status === 'current'
+                      ? 'bg-[#e85d04] text-white'
+                      : status === 'passed'
                       ? 'bg-[#1f3351] text-white'
-                      : 'border border-[#cbd5e1] text-[#64748b]'
+                      : 'bg-[#e5e7eb] text-[#64748b]'
                   }`}
                 >
                   {i + 1}
                 </span>
-                {/* Stop name */}
-                <span className={`truncate ${isActive ? 'font-semibold' : 'text-[#162740]'}`}>
-                  {stop}
+                <span
+                  className={`min-w-0 truncate font-medium transition ${
+                    status === 'current'
+                      ? 'text-[#e85d04]'
+                      : status === 'passed'
+                      ? 'text-[#1f3351]'
+                      : 'text-[#64748b]'
+                  }`}
+                >
+                  {name}
                 </span>
+                {status === 'current' && (
+                  <span className="ml-auto shrink-0 text-[10px] font-bold uppercase tracking-wider text-[#e85d04]">
+                    Now
+                  </span>
+                )}
               </button>
             </li>
           );
         })}
-      </ol>
-
-      {/* Leaflet overrides — desaturated tiles match AIMS Carto Positron feel */}
-      <style>{`
-        .leaflet-tile-pane      { filter: saturate(0.18) contrast(0.9) brightness(1.06); }
-        .leaflet-container      { font-family: ui-sans-serif, system-ui, sans-serif; background: #eef1f5; }
-        .leaflet-control-zoom   { border: 1px solid #e5e7eb !important; border-radius: 10px !important; overflow: hidden; box-shadow: 0 1px 4px rgba(0,0,0,.08) !important; }
-        .leaflet-control-zoom a { color: ${NAVY} !important; border-color: #e5e7eb !important; font-weight: 700 !important; }
-        .leaflet-control-attribution { font-size: 10px !important; background: rgba(255,255,255,.8) !important; border-radius: 6px !important; }
-      `}</style>
+      </ul>
     </>
   );
 }

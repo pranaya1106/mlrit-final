@@ -244,8 +244,8 @@ export default function TransportRoutes({ routes }: { routes: BusRoute[] }) {
                 </div>
               </div>
 
-              {/* Map + controls + stop list — component owns its own layout */}
-              <TransportRouteMap route={selected} />
+              {/* Map + controls + stop list — key forces remount on route change */}
+              <TransportRouteMap key={selected.routeNumber} route={selected} />
 
               {/* Disclaimer */}
               <p className="mt-4 flex gap-2 px-1 text-xs leading-relaxed text-[#64748b]">
