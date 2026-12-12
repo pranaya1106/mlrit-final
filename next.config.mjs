@@ -107,6 +107,12 @@ const nextConfig = {
       { source: '/campus-life/library', destination: '/student-life/facilities', permanent: true },
       // Retired faculty profile — send the old shared URL to the EEE listing
       // instead of leaving visitors on a dead 404 page.
+      // IQAC restructure: Objectives and Functions now live on the overview page;
+      // Initiatives and Support were folded into Best Practices and Contact Us.
+      { source: '/iqac/objectives', destination: '/iqac#quality-policy', permanent: true },
+      { source: '/iqac/functions', destination: '/iqac#functions', permanent: true },
+      { source: '/iqac/initiatives', destination: '/iqac/best-practices', permanent: true },
+      { source: '/iqac/support', destination: '/iqac/contact', permanent: true },
       { source: '/faculty/dr-b-v-rajanna-eee', destination: '/departments/eee#all-faculty', permanent: true },
     ];
   },

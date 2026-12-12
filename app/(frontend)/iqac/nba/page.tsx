@@ -3,18 +3,10 @@ import PageHeader from '@/components/PageHeader';
 import { getRows } from '@/lib/content/rows';
 import { getSection } from '@/lib/content/client';
 import { asText } from '@/lib/content/sections';
-import IQACQuickNav from '@/components/IQACQuickNav';
 import { Section, H2, Lede } from '@/components/PageSection';
 import Reveal, { Stagger, StaggerItem } from '@/components/motion/Reveal';
-import SideQuickNav from '@/components/SideQuickNav';
 
 export const metadata: Metadata = { title: 'NBA — MLRIT' };
-
-const NAV_ITEMS = [
-  { id: 'about',       label: 'About NBA'    },
-  { id: 'programmes',  label: 'Programmes'   },
-  { id: 'dcp',         label: 'DCP Reports'  },
-];
 
 const gradientText: React.CSSProperties = {
   backgroundImage: 'linear-gradient(180deg, var(--foreground) 0%, var(--primary) 115%)',
@@ -61,14 +53,7 @@ export default async function NBAPage() {
         crumbs={[{ label: 'Home', href: '/' }, { label: 'IQAC', href: '/iqac' }, { label: 'NBA' }]}
         variant="green"
       />
-      <IQACQuickNav active="/iqac/nba" />
-
       <div className="lg:flex lg:gap-0 items-start">
-        <aside className="hidden lg:block lg:w-56 shrink-0 self-start sticky top-28">
-          <div className="pt-12 pl-6">
-            <SideQuickNav items={NAV_ITEMS} />
-          </div>
-        </aside>
         <div className="flex-1 min-w-0">
 
           {/* About NBA */}

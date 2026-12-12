@@ -4,17 +4,10 @@ import { getRows } from '@/lib/content/rows';
 import { getSection } from '@/lib/content/client';
 import { sectionDomId } from '@/lib/preview/dom';
 import { asText } from '@/lib/content/sections';
-import IQACQuickNav from '@/components/IQACQuickNav';
 import { Section, H2, Lede } from '@/components/PageSection';
 import Reveal, { Stagger, StaggerItem } from '@/components/motion/Reveal';
-import SideQuickNav from '@/components/SideQuickNav';
 
 export const metadata: Metadata = { title: 'AQAR — IQAC — MLRIT' };
-
-const NAV_ITEMS = [
-  { id: 'about',   label: 'About AQAR' },
-  { id: 'reports', label: 'Reports'    },
-];
 
 /** Fallback list, used until the CMS section is saved. */
 const FALLBACK_REPORTS = [
@@ -76,14 +69,7 @@ export default async function AQARPage() {
         crumbs={[{ label: 'Home', href: '/' }, { label: 'IQAC', href: '/iqac' }, { label: 'AQAR' }]}
         variant="green"
       />
-      <IQACQuickNav active="/iqac/aqar" />
-
       <div id={sectionDomId('iqac/aqar')} className="lg:flex lg:gap-0 items-start">
-        <aside className="hidden lg:block lg:w-56 shrink-0 self-start sticky top-28">
-          <div className="pt-12 pl-6">
-            <SideQuickNav items={NAV_ITEMS} />
-          </div>
-        </aside>
         <div className="flex-1 min-w-0">
 
           {/* About */}
