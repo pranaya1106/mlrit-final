@@ -57,7 +57,8 @@ function buildGeo(route: BusRoute) {
   const total = cum[cum.length - 1] || 1;
 
   // Pin each stop to its nearest vertex (monotone along the path).
-  const offsets: number[] = [];
+  // geoOffsets = real distance fractions; animOffsets = evenly-spaced time fractions.
+  const geoOffsets: number[] = [];
   let cursor = 0;
   for (const s of stops) {
     let best = cursor, bestD = Infinity;
@@ -65,17 +66,41 @@ function buildGeo(route: BusRoute) {
       const d = haversine(path[i], s);
       if (d < bestD) { bestD = d; best = i; }
     }
-    offsets.push(cum[best] / total);
+    geoOffsets.push(cum[best] / total);
     cursor = best;
   }
-  return { path, stops, cum, total, offsets };
+
+  // Each inter-stop leg gets equal animation time so short legs are still visible.
+  const n = stops.length;
+  const animOffsets = stops.map((_, i) => i / Math.max(n - 1, 1));
+
+  return { path, stops, cum, total, geoOffsets, animOffsets };
 }
 
 type Geo = ReturnType<typeof buildGeo>;
 
-/** Interpolated position along the polyline at fraction t ∈ [0,1]. */
-function pointAt(geo: Geo, t: number): LatLng {
-  const target = t * geo.total;
+/**
+ * Map animation time t [0,1] → real distance fraction [0,1].
+ * Piecewise linear through (animOffset[i], geoOffset[i]) pairs so each
+ * inter-stop leg takes the same amount of wall-clock time.
+ */
+function animToGeo(geo: Geo, t: number): number {
+  const { animOffsets: at, geoOffsets: gt } = geo;
+  if (!at.length) return t;
+  if (t <= at[0]) return gt[0];
+  if (t >= at[at.length - 1]) return gt[gt.length - 1];
+  for (let i = 1; i < at.length; i++) {
+    if (t <= at[i]) {
+      const f = (t - at[i - 1]) / (at[i] - at[i - 1] || 1);
+      return gt[i - 1] + f * (gt[i] - gt[i - 1]);
+    }
+  }
+  return gt[gt.length - 1];
+}
+
+/** Interpolated position along the polyline at real-distance fraction g ∈ [0,1]. */
+function pointAtGeo(geo: Geo, g: number): LatLng {
+  const target = g * geo.total;
   let i = 1;
   while (i < geo.cum.length - 1 && geo.cum[i] < target) i++;
   const a = geo.path[i - 1], b = geo.path[i];
@@ -84,15 +109,20 @@ function pointAt(geo: Geo, t: number): LatLng {
   return [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f];
 }
 
-/** Slice of path up to fraction t (for the progress polyline). */
+/** pointAt using animation time t. */
+function pointAt(geo: Geo, t: number): LatLng {
+  return pointAtGeo(geo, animToGeo(geo, t));
+}
+
+/** Slice of path up to animation time t (for the progress polyline). */
 function pathUpTo(geo: Geo, t: number): LatLng[] {
-  const target = t * geo.total;
+  const g = animToGeo(geo, t);
+  const target = g * geo.total;
   const result: LatLng[] = [];
   for (let i = 0; i < geo.path.length; i++) {
     if (geo.cum[i] <= target) {
       result.push(geo.path[i]);
     } else {
-      // Interpolate the final partial segment.
       const a = geo.path[i - 1], b = geo.path[i];
       const span = geo.cum[i] - geo.cum[i - 1] || 1;
       const f = (target - geo.cum[i - 1]) / span;
@@ -103,9 +133,10 @@ function pathUpTo(geo: Geo, t: number): LatLng[] {
   return result.length ? result : [geo.path[0]];
 }
 
-/** Bearing from path vertex just before fraction t to the vertex after. */
+/** Bearing from path vertex just before animation time t to the vertex after. */
 function bearingAt(geo: Geo, t: number): number {
-  const target = t * geo.total;
+  const g = animToGeo(geo, t);
+  const target = g * geo.total;
   let i = 1;
   while (i < geo.cum.length - 1 && geo.cum[i] < target) i++;
   return bearing(geo.path[Math.max(0, i - 1)], geo.path[i]);
@@ -129,25 +160,27 @@ const STOP_PIN = (n: number, state: 'upcoming' | 'passed' | 'current') => {
   void half;
 };
 
-/** Bus marker — arrow-shaped that visually points in direction of travel. */
-const BUS_ICON_HTML = (deg: number) =>
-  `<div style="width:36px;height:36px;display:flex;align-items:center;justify-content:center;` +
-  `transform:rotate(${deg}deg);transform-origin:center;transition:transform .08s linear">` +
-  `<svg width="36" height="36" viewBox="0 0 36 36" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">` +
-  // Outer circle shadow
-  `<circle cx="18" cy="18" r="17" fill="${NAVY}" opacity="0.18"/>` +
-  // Bus body — pill shape pointing up (north when deg=0)
-  `<rect x="11" y="8" width="14" height="20" rx="4" fill="${NAVY}"/>` +
-  // Windshield (front = top)
-  `<rect x="13" y="9" width="10" height="6" rx="2" fill="rgba(255,255,255,0.35)"/>` +
-  // Orange stripe
-  `<rect x="11" y="20" width="14" height="3" fill="${ORANGE}"/>` +
-  // Wheels
-  `<rect x="9"  y="12" width="2.5" height="5" rx="1" fill="${NAVY}"/>` +
-  `<rect x="24.5" y="12" width="2.5" height="5" rx="1" fill="${NAVY}"/>` +
-  // Direction arrow at front
-  `<path d="M18 5 L14 10 L18 8 L22 10 Z" fill="${ORANGE}"/>` +
-  `</svg></div>`;
+/**
+ * Bus marker using the real route bus photo.
+ * The photo circle stays upright; a direction arrow orbits around it
+ * so the heading is communicated without distorting the photo.
+ * deg = bearing in degrees (0 = north / up).
+ */
+const BUS_ICON_HTML = (deg: number, imgSrc: string) =>
+  // Outer wrapper — the arrow orbits by rotating this whole container.
+  `<div style="width:52px;height:52px;position:relative;transform:rotate(${deg}deg);` +
+  `transform-origin:center;transition:transform .1s linear">` +
+  // Direction arrow at the top of the wrapper (points "forward").
+  `<div style="position:absolute;top:-4px;left:50%;transform:translateX(-50%);` +
+  `width:0;height:0;border-left:5px solid transparent;border-right:5px solid transparent;` +
+  `border-bottom:9px solid ${ORANGE};filter:drop-shadow(0 1px 2px rgba(0,0,0,.35))"></div>` +
+  // Photo circle — counter-rotated so it always faces up regardless of bearing.
+  `<div style="position:absolute;inset:6px;border-radius:50%;overflow:hidden;` +
+  `border:2.5px solid #fff;box-shadow:0 2px 10px rgba(0,0,0,.35);` +
+  `transform:rotate(${-deg}deg);transition:transform .1s linear">` +
+  `<img src="${imgSrc}" alt="Bus" style="width:100%;height:100%;object-fit:cover;object-position:center;display:block" />` +
+  `</div>` +
+  `</div>`;
 
 /* ══════════════════════════════ COMPONENT ════════════════════════ */
 
@@ -259,12 +292,14 @@ export default function TransportRouteMap({ route }: { route: BusRoute }) {
       }).addTo(map)
     );
 
-    // Bus marker.
+    // Bus marker — use the real route photo.
+    const ext = route.routeNumber === 2 ? 'jpg' : 'png';
+    const imgSrc = `/images/campus/transport/buses/Route ${route.routeNumber} Bus.${ext}`;
     const busMarker = L.marker(geo.path[0], {
       icon: L.divIcon({
         className: '',
-        html: BUS_ICON_HTML(0),
-        iconSize: [36, 36], iconAnchor: [18, 18],
+        html: BUS_ICON_HTML(0, imgSrc),
+        iconSize: [52, 52], iconAnchor: [26, 26],
       }),
       zIndexOffset: 2000,
       interactive: false,
@@ -313,9 +348,14 @@ export default function TransportRouteMap({ route }: { route: BusRoute }) {
     // Move bus marker position.
     busRef.current?.setLatLng(pos);
 
-    // Rotate bus icon DOM element directly — avoids recreating the icon each frame.
-    const inner = busElRef.current?.querySelector<HTMLElement>('[style*="transform:rotate"]');
-    if (inner) inner.style.transform = `rotate(${deg}deg)`;
+    // Rotate outer wrapper (bearing) and counter-rotate photo circle so photo stays upright.
+    const el = busElRef.current;
+    if (el) {
+      const outer = el.firstElementChild as HTMLElement | null;
+      const photoCircle = outer?.lastElementChild as HTMLElement | null;
+      if (outer)       outer.style.transform       = `rotate(${deg}deg)`;
+      if (photoCircle) photoCircle.style.transform  = `rotate(${-deg}deg)`;
+    }
 
     // Update progress line.
     progLineRef.current?.setLatLngs(pathUpTo(g, t) as [number, number][]);
@@ -332,7 +372,7 @@ export default function TransportRouteMap({ route }: { route: BusRoute }) {
     setProgress(t);
 
     // Update reached stop.
-    const reached = forceStop ?? g.offsets.reduce((acc, o, i) => (t + 1e-4 >= o ? i : acc), 0);
+    const reached = forceStop ?? g.animOffsets.reduce((acc, o, i) => (t + 1e-4 >= o ? i : acc), 0);
     setAtStop(cur => cur === reached ? cur : reached);
   };
 
@@ -373,7 +413,7 @@ export default function TransportRouteMap({ route }: { route: BusRoute }) {
     if (!g) return;
     const c = Math.min(Math.max(i, 0), g.stops.length - 1);
     setAtStop(c);
-    paint(g.offsets[c], c);
+    paint(g.animOffsets[c], c);
   };
 
   const onPlay = () => {
