@@ -74,7 +74,9 @@ const nextConfig = {
               // Telangana Today, EdexLive, LinkedIn, ...), which can't be a fixed list.
               "img-src 'self' data: blob: https:",
               // News API + Supabase (auth + content reads) + chatbot backend + self
-              `connect-src 'self' https://mlrit.ac.in https://lkfrcvxdpfpgosogvvvg.supabase.co ${CONNECT_SRC_EXTRA.join(' ')}`,
+              `connect-src 'self' https://mlrit.ac.in https://lkfrcvxdpfpgosogvvvg.supabase.co https://basemaps.cartocdn.com https://a.basemaps.cartocdn.com https://b.basemaps.cartocdn.com https://c.basemaps.cartocdn.com https://d.basemaps.cartocdn.com https://unpkg.com ${CONNECT_SRC_EXTRA.join(' ')}`,
+              // MapLibre GL worker script loaded from unpkg CDN
+              "worker-src 'self' blob: https://unpkg.com",
               // Google Street View / Maps panorama embeds (Virtual Tour) + Instagram Reels
               // Video/audio: bundled files, /cdn proxy (both 'self'), plus blob:
               // for the admin live preview showing a not-yet-uploaded file.

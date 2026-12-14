@@ -5,7 +5,7 @@ import type { BusRoute } from '@/lib/transport-routes';
 import { ROUTE_PATHS, STOP_POINTS, CAMPUS } from '@/lib/transport-geo';
 import { Locate, Compass, Map as MapIcon, Play, Pause, RotateCcw } from 'lucide-react';
 
-/* ── reduced-motion hook (exported for TransportRoutes.tsx) ── */
+/* ── reduced-motion (exported for TransportRoutes.tsx) ── */
 export function usePrefersReducedMotion() {
   const [r, setR] = useState(false);
   useEffect(() => {
@@ -18,16 +18,16 @@ export function usePrefersReducedMotion() {
   return r;
 }
 
-/* ── constants (from AIMS BusRouteTracker verbatim) ── */
+/* ── constants ── */
 const TRIP_SECONDS = 90;
-const SPEEDS = [1, 2, 5, 10] as const;
-type Speed = (typeof SPEEDS)[number];
+const SPEEDS       = [1, 2, 5, 10] as const;
+type Speed      = (typeof SPEEDS)[number];
 type CameraMode = 'follow' | 'free' | 'overview';
-const CAMERA_EASE  = 0.08;
-const ROTATE_EASE  = 0.03;
-const FOLLOW_ZOOM  = 14.2;
-const FIT_PADDING  = 50;
-const followZoom   = (s: number) => FOLLOW_ZOOM - Math.log2(s) * 0.75;
+const CAMERA_EASE = 0.08;
+const ROTATE_EASE = 0.03;
+const FOLLOW_ZOOM = 14.2;
+const FIT_PADDING = 50;
+const followZoom  = (s: number) => FOLLOW_ZOOM - Math.log2(s) * 0.75;
 
 /* ── AIMS colors ── */
 const BASE_COLOR     = 'rgba(31,51,81,0.3)';
@@ -35,15 +35,91 @@ const PROGRESS_COLOR = '#1f3351';
 const LABEL_COLOR    = '#162740';
 const HALO_COLOR     = '#ffffff';
 
-/* ── geometry helpers ── */
-function toLngLat(c: [number, number]): [number, number] { return [c[1], c[0]]; }
+/* ════════════════════════════════════════════════════════
+   INLINE GEOMETRY — no external deps, no bundle issues
+   All coords are [lng, lat] (MapLibre convention)
+   ════════════════════════════════════════════════════════ */
 
-function getCoords(routeNumber: number): [number, number][] {
+const R = 6371; // earth radius km
+
+function toRad(d: number) { return (d * Math.PI) / 180; }
+
+/** Haversine distance in km between two [lng,lat] points */
+function distKm(a: [number,number], b: [number,number]): number {
+  const dLat = toRad(b[1] - a[1]);
+  const dLng = toRad(b[0] - a[0]);
+  const h = Math.sin(dLat/2)**2 + Math.cos(toRad(a[1]))*Math.cos(toRad(b[1]))*Math.sin(dLng/2)**2;
+  return 2 * R * Math.asin(Math.sqrt(h));
+}
+
+/** Total length of a polyline in km */
+function lineLength(coords: [number,number][]): number {
+  let len = 0;
+  for (let i = 1; i < coords.length; i++) len += distKm(coords[i-1], coords[i]);
+  return len;
+}
+
+/** Interpolated [lng,lat] at distance `km` along the polyline */
+function along(coords: [number,number][], km: number): [number,number] {
+  if (km <= 0) return coords[0];
+  let acc = 0;
+  for (let i = 1; i < coords.length; i++) {
+    const seg = distKm(coords[i-1], coords[i]);
+    if (acc + seg >= km) {
+      const t = (km - acc) / seg;
+      return [
+        coords[i-1][0] + (coords[i][0] - coords[i-1][0]) * t,
+        coords[i-1][1] + (coords[i][1] - coords[i-1][1]) * t,
+      ];
+    }
+    acc += seg;
+  }
+  return coords[coords.length - 1];
+}
+
+/** Compass bearing (degrees) from point a to point b, both [lng,lat] */
+function bearing(a: [number,number], b: [number,number]): number {
+  const lat1 = toRad(a[1]), lat2 = toRad(b[1]);
+  const dLng  = toRad(b[0] - a[0]);
+  const y = Math.sin(dLng) * Math.cos(lat2);
+  const x = Math.cos(lat1) * Math.sin(lat2) - Math.sin(lat1) * Math.cos(lat2) * Math.cos(dLng);
+  return (Math.atan2(y, x) * 180) / Math.PI;
+}
+
+/** Distance in km from point p to its closest point on segment [a,b].
+ *  Returns { distKm, t } where t∈[0,1] is the parametric position on the segment. */
+function pointToSegment(p: [number,number], a: [number,number], b: [number,number]) {
+  const ax = (b[0]-a[0]) * Math.cos(toRad((a[1]+b[1])/2)) * 111.32;
+  const ay = (b[1]-a[1]) * 110.574;
+  const px = (p[0]-a[0]) * Math.cos(toRad((a[1]+p[1])/2)) * 111.32;
+  const py = (p[1]-a[1]) * 110.574;
+  const len2 = ax*ax + ay*ay;
+  const t = len2 === 0 ? 0 : Math.max(0, Math.min(1, (px*ax + py*ay) / len2));
+  const dx = px - ax*t, dy = py - ay*t;
+  return { dist: Math.sqrt(dx*dx + dy*dy), t };
+}
+
+/** km along polyline at which point p is closest */
+function nearestKm(coords: [number,number][], p: [number,number]): number {
+  let bestDist = Infinity, bestKm = 0, acc = 0;
+  for (let i = 1; i < coords.length; i++) {
+    const seg = distKm(coords[i-1], coords[i]);
+    const { dist, t } = pointToSegment(p, coords[i-1], coords[i]);
+    if (dist < bestDist) { bestDist = dist; bestKm = acc + seg * t; }
+    acc += seg;
+  }
+  return bestKm;
+}
+
+/* ── coord helpers ── */
+function toLngLat(c: [number,number]): [number,number] { return [c[1], c[0]]; }
+
+function getCoords(routeNumber: number): [number,number][] {
   const p = ROUTE_PATHS[routeNumber];
   return p && p.length >= 2 ? p.map(toLngLat) : [];
 }
 
-function stopLL(name: string): [number, number] | null {
+function stopLL(name: string): [number,number] | null {
   const pt = STOP_POINTS[name] ?? (name === 'MLRIT' ? CAMPUS : null);
   return pt ? [pt[1], pt[0]] : null;
 }
@@ -54,15 +130,45 @@ function lerpBearing(a: number, b: number, t: number) {
   return a + (((b - a) % 360 + 540) % 360 - 180) * t;
 }
 
-/* ── stored turf geometry (populated after first load) ── */
+/* ── geometry cache (built once per route in useEffect) ── */
 interface GeoCache {
-  turf:    typeof import('@turf/turf');
-  lineStr: ReturnType<typeof import('@turf/turf').lineString>;
+  coords:  [number,number][];
   totalKm: number;
   stopKm:  number[];
-  stopPos: [number, number][]; // display coords for each stop
-  coords:  [number, number][]; // raw route coords
+  stopPos: [number,number][];
   bounds:  [[number,number],[number,number]];
+}
+
+function buildGeo(route: BusRoute): GeoCache | null {
+  const coords = getCoords(route.routeNumber);
+  if (coords.length < 2) return null;
+
+  const totalKm = lineLength(coords);
+
+  /* stop km: find nearest km along route for each stop, monotonically increasing */
+  let prev = 0;
+  const stopKm = route.stops.map((name, i) => {
+    if (i === route.stops.length - 1) return totalKm; // last stop = end
+    const ll = stopLL(name);
+    if (!ll) return prev;
+    const km = nearestKm(coords, ll);
+    prev = Math.max(prev, km);
+    return prev;
+  });
+
+  /* display position: use STOP_POINTS when available, else interpolate */
+  const stopPos: [number,number][] = route.stops.map((name, i) =>
+    stopLL(name) ?? along(coords, stopKm[i])
+  );
+
+  const lngs = coords.map(c => c[0]);
+  const lats  = coords.map(c => c[1]);
+  const bounds: [[number,number],[number,number]] = [
+    [Math.min(...lngs), Math.min(...lats)],
+    [Math.max(...lngs), Math.max(...lats)],
+  ];
+
+  return { coords, totalKm, stopKm, stopPos, bounds };
 }
 
 /* ═══════════════════════════════════════════════════════════════════════
@@ -70,29 +176,22 @@ interface GeoCache {
    ═══════════════════════════════════════════════════════════════════════ */
 export default function TransportRouteMap({ route }: { route: BusRoute }) {
   const containerRef = useRef<HTMLDivElement>(null);
+  const mapRef       = useRef<import('maplibre-gl').Map | null>(null);
+  const busRef       = useRef<import('@/lib/busLayer').BusLayerHandle | null>(null);
+  const geoRef       = useRef<GeoCache | null>(null);
+  const rafRef       = useRef<number>(0);
+  const mapReady     = useRef(false);
+  const userMoving   = useRef(false);
 
-  /* stable refs — never trigger re-renders */
-  const mapRef     = useRef<import('maplibre-gl').Map | null>(null);
-  const busRef     = useRef<import('@/lib/busLayer').BusLayerHandle | null>(null);
-  const geoRef     = useRef<GeoCache | null>(null);
-  const rafRef     = useRef<number>(0);
-  const mapReady   = useRef(false);
-  const userMoving = useRef(false);
+  const progressRef  = useRef(0);
+  const speedRef     = useRef<Speed>(1);
+  const cameraRef    = useRef<CameraMode>('overview');
 
-  /* playback refs (avoid stale closure in rAF) */
-  const progressRef = useRef(0);
-  const playingRef  = useRef(false);
-  const speedRef    = useRef<Speed>(1);
-  const cameraRef   = useRef<CameraMode>('overview');
+  const camZoom      = useRef(10);
+  const camPitch     = useRef(0);
+  const camBearing   = useRef(0);
+  const lastBusPos   = useRef<[number,number] | null>(null);
 
-  /* camera lerp state */
-  const camCenter  = useRef<[number,number]>([78.44, 17.59]);
-  const camZoom    = useRef(10);
-  const camPitch   = useRef(0);
-  const camBearing = useRef(0);
-  const lastBusPos = useRef<[number,number] | null>(null);
-
-  /* react state — only what drives renders */
   const [loaded,   setLoaded]   = useState(false);
   const [errored,  setErrored]  = useState(false);
   const [playing,  setPlaying]  = useState(false);
@@ -100,70 +199,36 @@ export default function TransportRouteMap({ route }: { route: BusRoute }) {
   const [camera,   setCamera]   = useState<CameraMode>('overview');
   const [progress, setProgress] = useState(0);
 
-  /* ── init map (once per route) ─────────────────────────────────────── */
+  /* ── init map ── */
   useEffect(() => {
     if (!containerRef.current) return;
     let cancelled = false;
 
-    async function init() {
-      /* 1 — load deps in parallel */
-      const [turf, maplibre, { createBusLayer }] = await Promise.all([
-        import('@turf/turf'),
+    /* Build geometry synchronously — pure math, no external deps */
+    const geo = buildGeo(route);
+    if (!geo) { setErrored(true); return; }
+    geoRef.current = geo;
+
+    async function initMap() {
+      /* Load maplibre + busLayer in parallel */
+      const [maplibre, { createBusLayer }] = await Promise.all([
         import('maplibre-gl'),
         import('@/lib/busLayer'),
       ]);
 
       if (cancelled) return;
 
-      /* 2 — set MapLibre worker URL (CDN, avoids Vite ?worker&url) */
+      /* CDN worker URL — avoids Vite ?worker&url which doesn't work in Next.js */
       try {
         maplibre.setWorkerUrl(
           'https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl-worker.mjs',
         );
       } catch { /* already set */ }
 
-      /* 3 — build route geometry */
-      const coords = getCoords(route.routeNumber);
-      if (coords.length < 2) { setErrored(true); return; }
-
-      const lineStr = turf.lineString(coords);
-      const totalKm = turf.length(lineStr);
-
-      /* stop km along route (AIMS nearestPointOnLine algorithm) */
-      let prev = 0;
-      const stopKm = route.stops.map(name => {
-        const ll = stopLL(name);
-        if (!ll) return prev;
-        const to = totalKm;
-        const slice  = turf.lineSliceAlong(lineStr, prev, to);
-        const nearest = turf.nearestPointOnLine(slice, turf.point(ll));
-        const km = prev + (nearest.properties.location ?? 0);
-        prev = Math.max(prev, km);
-        return prev;
-      });
-      stopKm[stopKm.length - 1] = totalKm;
-
-      /* display position: use STOP_POINTS directly (more accurate for dots) */
-      const stopPos: [number,number][] = route.stops.map((name, i) =>
-        stopLL(name) ?? (turf.along(lineStr, stopKm[i]).geometry.coordinates as [number,number])
-      );
-
-      const lngs = coords.map(c => c[0]);
-      const lats  = coords.map(c => c[1]);
-      const bounds: [[number,number],[number,number]] = [
-        [Math.min(...lngs), Math.min(...lats)],
-        [Math.max(...lngs), Math.max(...lats)],
-      ];
-
-      geoRef.current = { turf, lineStr, totalKm, stopKm, stopPos, coords, bounds };
-
-      if (cancelled) return;
-
-      /* 4 — create map */
       const map = new maplibre.Map({
         container: containerRef.current!,
         style: 'https://basemaps.cartocdn.com/gl/positron-gl-style/style.json',
-        bounds,
+        bounds: geo.bounds,
         fitBoundsOptions: { padding: FIT_PADDING },
         attributionControl: { compact: true },
         cooperativeGestures: true,
@@ -172,7 +237,6 @@ export default function TransportRouteMap({ route }: { route: BusRoute }) {
 
       map.addControl(new maplibre.NavigationControl(), 'top-right');
 
-      /* detect user panning → free mode */
       map.on('dragstart', () => {
         userMoving.current = true;
         if (cameraRef.current === 'follow') {
@@ -180,15 +244,12 @@ export default function TransportRouteMap({ route }: { route: BusRoute }) {
           setCamera('free');
         }
       });
-      map.on('dragend',   () => { userMoving.current = false; });
+      map.on('dragend', () => { userMoving.current = false; });
 
-      /* 5 — wait for style to load, then add layers */
       map.on('load', () => {
         if (cancelled) return;
 
-        const geo = geoRef.current!;
-
-        /* route line source — lineMetrics required for line-gradient */
+        /* route line — lineMetrics: true is required for line-gradient */
         map.addSource('route', {
           type: 'geojson',
           lineMetrics: true,
@@ -206,13 +267,11 @@ export default function TransportRouteMap({ route }: { route: BusRoute }) {
           layout: { 'line-join': 'round', 'line-cap': 'round' },
           paint: {
             'line-width': ['interpolate', ['linear'], ['zoom'], 10, 3.5, 15, 6],
-            'line-gradient': [
-              'step', ['line-progress'], PROGRESS_COLOR, 1e-6, BASE_COLOR,
-            ] as never,
+            'line-gradient': ['step', ['line-progress'], PROGRESS_COLOR, 1e-6, BASE_COLOR] as never,
           },
         });
 
-        /* stops source */
+        /* stops */
         map.addSource('stops', {
           type: 'geojson',
           data: {
@@ -226,32 +285,18 @@ export default function TransportRouteMap({ route }: { route: BusRoute }) {
           },
         });
 
-        /* stop dots */
         map.addLayer({
           id: 'stop-dots',
           type: 'circle',
           source: 'stops',
           paint: {
-            'circle-radius': [
-              'match', ['feature-state', 'status'],
-              'current', 13, 10,
-            ] as never,
-            'circle-color': [
-              'match', ['feature-state', 'status'],
-              'passed', '#1f3351', 'current', '#0d2346', '#ffffff',
-            ] as never,
-            'circle-stroke-color': [
-              'match', ['feature-state', 'status'],
-              'current', '#9fb3cf', '#1f3351',
-            ] as never,
-            'circle-stroke-width': [
-              'match', ['feature-state', 'status'],
-              'current', 3, 2,
-            ] as never,
+            'circle-radius':       ['match', ['feature-state', 'status'], 'current', 13, 10] as never,
+            'circle-color':        ['match', ['feature-state', 'status'], 'passed', '#1f3351', 'current', '#0d2346', '#ffffff'] as never,
+            'circle-stroke-color': ['match', ['feature-state', 'status'], 'current', '#9fb3cf', '#1f3351'] as never,
+            'circle-stroke-width': ['match', ['feature-state', 'status'], 'current', 3, 2] as never,
           },
         });
 
-        /* stop number text */
         map.addLayer({
           id: 'stop-numbers',
           type: 'symbol',
@@ -264,14 +309,10 @@ export default function TransportRouteMap({ route }: { route: BusRoute }) {
             'text-padding': 7,
           },
           paint: {
-            'text-color': [
-              'match', ['feature-state', 'status'],
-              'passed', '#ffffff', 'current', '#ffffff', '#1f3351',
-            ] as never,
+            'text-color': ['match', ['feature-state', 'status'], 'passed', '#ffffff', 'current', '#ffffff', '#1f3351'] as never,
           },
         });
 
-        /* stop name labels */
         map.addLayer(
           {
             id: 'stop-names',
@@ -301,21 +342,14 @@ export default function TransportRouteMap({ route }: { route: BusRoute }) {
         busRef.current = bus;
         map.addLayer(bus.layer);
 
-        /* initial bus position at route start */
-        const initPos = geo.coords[0];
-        const initBearing = geo.turf.bearing(
-          geo.turf.point(geo.coords[0]),
-          geo.turf.point(geo.coords[Math.min(1, geo.coords.length - 1)]),
-        );
-        bus.setPosition(initPos, initBearing, true);
+        const initBearing = bearing(geo.coords[0], geo.coords[Math.min(1, geo.coords.length - 1)]);
+        bus.setPosition(geo.coords[0], initBearing, true);
 
-        /* initial feature-states */
         route.stops.forEach((_, i) => {
           try { map.setFeatureState({ source: 'stops', id: i }, { status: 'upcoming' }); } catch {}
         });
         try { map.setFeatureState({ source: 'stops', id: 0 }, { status: 'current' }); } catch {}
 
-        /* click stop dot to jump */
         map.on('click', 'stop-dots', e => {
           const idx = Number(e.features?.[0]?.id ?? -1);
           if (idx >= 0) handleJumpToStop(idx);
@@ -324,16 +358,14 @@ export default function TransportRouteMap({ route }: { route: BusRoute }) {
         map.on('mouseleave', 'stop-dots', () => { map.getCanvas().style.cursor = ''; });
 
         mapReady.current = true;
-        setLoaded(true);         // ← spinner hides
+        setLoaded(true);
       });
 
-      map.on('error', e => {
-        console.error('MapLibre error', e);
-      });
+      map.on('error', e => console.error('[map]', e.error));
     }
 
-    init().catch(err => {
-      console.error('Transport map init failed', err);
+    initMap().catch(err => {
+      console.error('[transport map] init failed:', err);
       if (!cancelled) setErrored(true);
     });
 
@@ -349,42 +381,36 @@ export default function TransportRouteMap({ route }: { route: BusRoute }) {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [route.routeNumber]);
 
-  /* ── jump to stop ────────────────────────────────────────────────── */
+  /* ── jump to stop ── */
   function handleJumpToStop(idx: number) {
     const geo = geoRef.current;
-    const map = mapRef.current;
     if (!geo) return;
     const km = geo.stopKm[idx] ?? 0;
     const p  = km / geo.totalKm;
     progressRef.current = p;
     setProgress(p);
-    if (cameraRef.current !== 'free' && map) {
-      const pos = geo.stopPos[idx];
-      map.easeTo({ center: pos, zoom: followZoom(speedRef.current), pitch: 45, duration: 600 });
+    if (cameraRef.current !== 'free') {
+      mapRef.current?.easeTo({ center: geo.stopPos[idx], zoom: followZoom(speedRef.current), pitch: 45, duration: 600 });
     }
   }
 
-  /* ── rAF animation loop ──────────────────────────────────────────── */
+  /* ── rAF animation loop ── */
   useEffect(() => {
     if (!loaded) return;
-
-    playingRef.current = playing;
-    speedRef.current   = speed;
-    cameraRef.current  = camera;
+    speedRef.current  = speed;
+    cameraRef.current = camera;
 
     if (!playing) {
       cancelAnimationFrame(rafRef.current);
-      /* ease to bus when pausing in follow mode */
+      /* ease to bus when paused in follow mode */
       const geo = geoRef.current;
       const map = mapRef.current;
       if (geo && map && camera === 'follow') {
         const km  = progressRef.current * geo.totalKm;
-        const pos = geo.turf.along(geo.lineStr, km).geometry.coordinates as [number,number];
+        const pos = along(geo.coords, km);
         const spd = speedRef.current;
-        const vb  = geo.turf.bearing(
-          geo.turf.point(geo.turf.along(geo.lineStr, Math.max(0, km - 0.08 * Math.sqrt(spd))).geometry.coordinates),
-          geo.turf.point(geo.turf.along(geo.lineStr, Math.min(geo.totalKm, km + 0.35 * Math.sqrt(spd))).geometry.coordinates),
-        );
+        const vb  = bearing(along(geo.coords, Math.max(0, km - 0.08 * Math.sqrt(spd))),
+                            along(geo.coords, Math.min(geo.totalKm, km + 0.35 * Math.sqrt(spd))));
         map.easeTo({ center: pos, zoom: followZoom(spd), pitch: 45, bearing: vb, duration: 600 });
       }
       return;
@@ -399,11 +425,7 @@ export default function TransportRouteMap({ route }: { route: BusRoute }) {
       progressRef.current = next;
       setProgress(next);
 
-      if (next >= 1) {
-        setPlaying(false);
-        playingRef.current = false;
-        return;
-      }
+      if (next >= 1) { setPlaying(false); return; }
 
       const geo = geoRef.current;
       const map = mapRef.current;
@@ -415,43 +437,34 @@ export default function TransportRouteMap({ route }: { route: BusRoute }) {
 
       const spd = speedRef.current;
       const km  = next * geo.totalKm;
-
       const lookBack  = Math.max(0.04, 0.02  * Math.sqrt(spd));
       const lookAhead = Math.max(0.05, 0.035 * Math.sqrt(spd));
 
-      const pos     = geo.turf.along(geo.lineStr, km).geometry.coordinates as [number,number];
-      const heading = geo.turf.bearing(
-        geo.turf.point(geo.turf.along(geo.lineStr, Math.max(0, km - lookBack)).geometry.coordinates),
-        geo.turf.point(geo.turf.along(geo.lineStr, Math.min(geo.totalKm, km + lookAhead)).geometry.coordinates),
-      );
+      const pos = along(geo.coords, km);
+      const hdg = bearing(along(geo.coords, Math.max(0, km - lookBack)),
+                          along(geo.coords, Math.min(geo.totalKm, km + lookAhead)));
 
-      bus.setPosition(pos, heading);
+      bus.setPosition(pos, hdg);
       bus.setSpeed(spd);
 
-      /* line-gradient trail */
+      /* trail gradient */
       try {
-        map.setPaintProperty('route', 'line-gradient', [
-          'step', ['line-progress'], PROGRESS_COLOR, Math.max(next, 1e-6), BASE_COLOR,
-        ] as never);
+        map.setPaintProperty('route', 'line-gradient',
+          ['step', ['line-progress'], PROGRESS_COLOR, Math.max(next, 1e-6), BASE_COLOR] as never);
       } catch {}
 
-      /* stop feature-states */
+      /* stop badges */
       for (let i = 0; i < geo.stopKm.length; i++) {
-        const d    = geo.stopKm[i];
-        const next_d = geo.stopKm[i + 1] ?? geo.totalKm;
-        const st   = km + 1e-6 >= next_d ? 'passed'
-                   : km + 1e-6 >= d      ? 'current'
-                   :                       'upcoming';
+        const st = km + 1e-6 >= (geo.stopKm[i+1] ?? geo.totalKm) ? 'passed'
+                 : km + 1e-6 >= geo.stopKm[i]                     ? 'current'
+                 :                                                    'upcoming';
         try { map.setFeatureState({ source: 'stops', id: i }, { status: st }); } catch {}
       }
 
-      /* camera follow (exact AIMS lerp) */
+      /* camera follow */
       if (cameraRef.current === 'follow' && !userMoving.current) {
-        const vb = geo.turf.bearing(
-          geo.turf.point(geo.turf.along(geo.lineStr, Math.max(0, km - 0.08 * Math.sqrt(spd))).geometry.coordinates),
-          geo.turf.point(geo.turf.along(geo.lineStr, Math.min(geo.totalKm, km + 0.35 * Math.sqrt(spd))).geometry.coordinates),
-        );
-
+        const vb = bearing(along(geo.coords, Math.max(0, km - 0.08 * Math.sqrt(spd))),
+                           along(geo.coords, Math.min(geo.totalKm, km + 0.35 * Math.sqrt(spd))));
         const curC = map.getCenter();
         const ref  = lastBusPos.current ?? pos;
         lastBusPos.current = pos;
@@ -477,20 +490,14 @@ export default function TransportRouteMap({ route }: { route: BusRoute }) {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [playing, speed, camera, loaded]);
 
-  /* ── handlers ──────────────────────────────────────────────────────── */
+  /* ── handlers ── */
   const togglePlay = () => {
-    if (progress >= 1) {
-      progressRef.current = 0;
-      setProgress(0);
-    }
-    /* switch overview → follow when first pressing play */
+    if (progress >= 1) { progressRef.current = 0; setProgress(0); }
     if (!playing && cameraRef.current === 'overview') {
       cameraRef.current = 'follow';
       setCamera('follow');
-      /* seed camera state so lerp starts from current map position */
       const map = mapRef.current;
       if (map) {
-        camCenter.current  = map.getCenter().toArray() as [number,number];
         camZoom.current    = map.getZoom();
         camPitch.current   = map.getPitch();
         camBearing.current = map.getBearing();
@@ -503,10 +510,7 @@ export default function TransportRouteMap({ route }: { route: BusRoute }) {
   const handleRestart = () => {
     progressRef.current = 0;
     setProgress(0);
-    if (cameraRef.current === 'overview') {
-      cameraRef.current = 'follow';
-      setCamera('follow');
-    }
+    if (cameraRef.current === 'overview') { cameraRef.current = 'follow'; setCamera('follow'); }
     setPlaying(true);
   };
 
@@ -531,10 +535,8 @@ export default function TransportRouteMap({ route }: { route: BusRoute }) {
     if (!map || !mapReady.current) return;
     if (mode === 'overview' && geo) {
       map.fitBounds(geo.bounds, { padding: FIT_PADDING, pitch: 0, bearing: 0, duration: 800 });
-      camPitch.current   = 0;
-      camBearing.current = 0;
+      camPitch.current = 0; camBearing.current = 0;
     } else if (mode === 'follow') {
-      camCenter.current  = map.getCenter().toArray() as [number,number];
       camZoom.current    = map.getZoom();
       camPitch.current   = map.getPitch();
       camBearing.current = map.getBearing();
@@ -542,50 +544,44 @@ export default function TransportRouteMap({ route }: { route: BusRoute }) {
     }
   };
 
-  /* ── derived display state ─────────────────────────────────────────── */
+  /* ── derived state ── */
   const geo = geoRef.current;
   const km  = progress * (geo?.totalKm ?? 1);
-
   const currentStopIdx = geo
     ? geo.stopKm.reduce((cur, d, i) => (km + 1e-6 >= d ? i : cur), 0)
     : 0;
-
-  const isAtFirst = currentStopIdx === 0 && progress < 0.01;
-  const isAtLast  = progress >= 1;
-  const stopLabel = isAtLast ? 'Arrived' : isAtFirst ? 'Starts at' : 'Passed';
+  const isFirst   = currentStopIdx === 0 && progress < 0.01;
+  const isLast    = progress >= 1;
+  const stopLabel = isLast ? 'Arrived' : isFirst ? 'Starts at' : 'Passed';
   const stopName  = route.stops[currentStopIdx] ?? route.stops[0];
 
   const getStatus = (i: number): 'passed' | 'current' | 'upcoming' => {
     if (!geo) return i === 0 ? 'current' : 'upcoming';
-    const d    = geo.stopKm[i];
-    const next_d = geo.stopKm[i + 1] ?? geo.totalKm;
-    return km + 1e-6 >= next_d ? 'passed'
-         : km + 1e-6 >= d      ? 'current'
-         :                       'upcoming';
+    const nextKm = geo.stopKm[i + 1] ?? geo.totalKm;
+    return km + 1e-6 >= nextKm   ? 'passed'
+         : km + 1e-6 >= geo.stopKm[i] ? 'current'
+         :                              'upcoming';
   };
 
   /* ══════════════════════════════ JSX ═══════════════════════════════ */
   return (
     <>
-      {/* Map container */}
       <div className="relative mt-5 h-[420px] overflow-hidden rounded-2xl sm:h-[520px]">
         <div ref={containerRef} className="absolute inset-0" />
 
-        {/* Spinner while loading */}
         {!loaded && !errored && (
           <div className="absolute inset-0 flex items-center justify-center bg-[#f8fafc]">
             <div className="h-8 w-8 animate-spin rounded-full border-2 border-[#1f3351] border-t-transparent" />
           </div>
         )}
 
-        {/* Error state */}
         {errored && (
           <div className="absolute inset-0 flex items-center justify-center bg-[#f8fafc] text-sm text-[#64748b]">
-            Map unavailable — route geometry not found.
+            Map unavailable for this route.
           </div>
         )}
 
-        {/* Current-stop overlay */}
+        {/* current-stop overlay */}
         {loaded && (
           <div className="pointer-events-none absolute left-3 top-16 z-10">
             <div className="rounded-xl bg-white/90 px-3 py-1.5 shadow-sm backdrop-blur-sm">
@@ -595,69 +591,38 @@ export default function TransportRouteMap({ route }: { route: BusRoute }) {
           </div>
         )}
 
-        {/* Camera mode pill — top-left */}
+        {/* camera pill */}
         {loaded && (
           <div className="pointer-events-auto absolute left-3 top-3 z-10 flex overflow-hidden rounded-xl border border-[#e5e7eb] bg-white shadow-sm">
-            {([
-              ['follow',   'Follow',   Locate],
-              ['free',     'Free',     Compass],
-              ['overview', 'Overview', MapIcon],
-            ] as const).map(([mode, label, Icon], mi) => (
-              <button
-                key={mode}
-                type="button"
-                onClick={() => switchCamera(mode)}
-                className={`flex items-center gap-1.5 px-3 py-2 text-xs font-semibold transition ${
-                  mi > 0 ? 'border-l border-[#e5e7eb]' : ''
-                } ${camera === mode ? 'bg-[#1f3351] text-white' : 'text-[#64748b] hover:bg-[#f1f5f9]'}`}
-              >
-                <Icon className="h-3.5 w-3.5" aria-hidden />
-                {label}
-              </button>
-            ))}
+            {([['follow','Follow',Locate],['free','Free',Compass],['overview','Overview',MapIcon]] as const).map(
+              ([mode, label, Icon], mi) => (
+                <button key={mode} type="button" onClick={() => switchCamera(mode)}
+                  className={`flex items-center gap-1.5 px-3 py-2 text-xs font-semibold transition ${mi > 0 ? 'border-l border-[#e5e7eb]' : ''} ${camera === mode ? 'bg-[#1f3351] text-white' : 'text-[#64748b] hover:bg-[#f1f5f9]'}`}>
+                  <Icon className="h-3.5 w-3.5" aria-hidden />
+                  {label}
+                </button>
+              )
+            )}
           </div>
         )}
 
-        {/* Playback controls — bottom */}
+        {/* playback controls */}
         {loaded && (
           <div className="pointer-events-auto absolute bottom-3 left-3 right-3 z-10">
             <div className="flex items-center gap-2 rounded-2xl border border-[#e5e7eb] bg-white/90 px-3 py-2 shadow-sm backdrop-blur-sm">
-              <button
-                type="button"
-                onClick={handleRestart}
-                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[#64748b] transition hover:bg-[#f1f5f9] hover:text-[#1f3351]"
-                title="Restart"
-              >
+              <button type="button" onClick={handleRestart} title="Restart"
+                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[#64748b] transition hover:bg-[#f1f5f9] hover:text-[#1f3351]">
                 <RotateCcw className="h-4 w-4" />
               </button>
-
-              <button
-                type="button"
-                onClick={togglePlay}
-                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#1f3351] text-white shadow transition hover:bg-[#0d2346]"
-                title={playing ? 'Pause' : 'Play'}
-              >
-                {playing
-                  ? <Pause className="h-4 w-4" />
-                  : <Play  className="h-4 w-4 translate-x-px" />}
+              <button type="button" onClick={togglePlay} title={playing ? 'Pause' : 'Play'}
+                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#1f3351] text-white shadow transition hover:bg-[#0d2346]">
+                {playing ? <Pause className="h-4 w-4" /> : <Play className="h-4 w-4 translate-x-px" />}
               </button>
-
-              <input
-                type="range"
-                min={0}
-                max={1000}
-                value={Math.round(progress * 1000)}
-                onChange={handleScrub}
-                className="h-1.5 flex-1 cursor-pointer accent-[#1f3351]"
-                aria-label="Route progress"
-              />
-
-              <button
-                type="button"
-                onClick={cycleSpeed}
-                className="flex h-8 shrink-0 items-center justify-center rounded-full border border-[#e5e7eb] px-3 text-xs font-bold tabular-nums text-[#1f3351] transition hover:border-[#1f3351]"
-                title="Change speed"
-              >
+              <input type="range" min={0} max={1000} value={Math.round(progress * 1000)}
+                onChange={handleScrub} aria-label="Route progress"
+                className="h-1.5 flex-1 cursor-pointer accent-[#1f3351]" />
+              <button type="button" onClick={cycleSpeed} title="Change speed"
+                className="flex h-8 shrink-0 items-center justify-center rounded-full border border-[#e5e7eb] px-3 text-xs font-bold tabular-nums text-[#1f3351] transition hover:border-[#1f3351]">
                 {speed}×
               </button>
             </div>
@@ -665,35 +630,22 @@ export default function TransportRouteMap({ route }: { route: BusRoute }) {
         )}
       </div>
 
-      {/* Stop list */}
+      {/* stop list */}
       <ol className="mt-4 grid grid-cols-1 gap-1 sm:grid-cols-2 xl:grid-cols-3">
         {route.stops.map((name, i) => {
           const st = getStatus(i);
           return (
             <li key={`${name}-${i}`}>
-              <button
-                type="button"
-                onClick={() => handleJumpToStop(i)}
-                className="group flex w-full items-center gap-2.5 rounded-xl border border-transparent px-3 py-2 text-left text-sm transition hover:border-[#e5e7eb] hover:bg-slate-50"
-              >
-                <span className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[10px] font-bold transition ${
-                  st === 'current'  ? 'bg-[#0d2346] text-white'
-                  : st === 'passed' ? 'bg-[#1f3351] text-white'
-                  :                   'bg-[#e5e7eb] text-[#64748b]'
-                }`}>
+              <button type="button" onClick={() => handleJumpToStop(i)}
+                className="group flex w-full items-center gap-2.5 rounded-xl border border-transparent px-3 py-2 text-left text-sm transition hover:border-[#e5e7eb] hover:bg-slate-50">
+                <span className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[10px] font-bold ${st==='current'?'bg-[#0d2346] text-white':st==='passed'?'bg-[#1f3351] text-white':'bg-[#e5e7eb] text-[#64748b]'}`}>
                   {i + 1}
                 </span>
-                <span className={`min-w-0 flex-1 truncate font-medium transition ${
-                  st === 'current'  ? 'text-[#0d2346]'
-                  : st === 'passed' ? 'text-[#1f3351]'
-                  :                   'text-[#64748b]'
-                }`}>
+                <span className={`min-w-0 flex-1 truncate font-medium ${st==='current'?'text-[#0d2346]':st==='passed'?'text-[#1f3351]':'text-[#64748b]'}`}>
                   {name}
                 </span>
                 {st === 'current' && (
-                  <span className="ml-auto shrink-0 text-[10px] font-bold uppercase tracking-wider text-[#0d2346]">
-                    Now
-                  </span>
+                  <span className="ml-auto shrink-0 text-[10px] font-bold uppercase tracking-wider text-[#0d2346]">Now</span>
                 )}
               </button>
             </li>

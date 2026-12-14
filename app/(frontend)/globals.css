@@ -2,6 +2,9 @@
 @tailwind components;
 @tailwind utilities;
 
+/* MapLibre GL — required for map canvas and controls to render correctly */
+@import 'maplibre-gl/dist/maplibre-gl.css';
+
 /* ════════════════════════════════════════════════════════════════
    GLOBAL CSS — design tokens + base reset
    Mirrors the static-site theme tokens but lives in the Next.js
