@@ -29,10 +29,10 @@ const FOLLOW_ZOOM = 14.2;
 const FIT_PADDING = 50;
 const followZoom  = (s: number) => FOLLOW_ZOOM - Math.log2(s) * 0.75;
 
-/* ── AIMS colors ── */
-const BASE_COLOR     = 'rgba(31,51,81,0.3)';
-const PROGRESS_COLOR = '#1f3351';
-const LABEL_COLOR    = '#162740';
+/* ── route colors ── */
+const BASE_COLOR     = 'rgba(234,88,12,0.25)';   /* orange-600 faded */
+const PROGRESS_COLOR = '#ea580c';                 /* orange-600 */
+const LABEL_COLOR    = '#9a3412';                 /* orange-800 */
 const HALO_COLOR     = '#ffffff';
 
 /* ════════════════════════════════════════════════════════
@@ -287,8 +287,8 @@ export default function TransportRouteMap({ route }: { route: BusRoute }) {
           source: 'stops',
           paint: {
             'circle-radius':       ['match', ['feature-state', 'status'], 'current', 13, 10] as never,
-            'circle-color':        ['match', ['feature-state', 'status'], 'passed', '#1f3351', 'current', '#0d2346', '#ffffff'] as never,
-            'circle-stroke-color': ['match', ['feature-state', 'status'], 'current', '#9fb3cf', '#1f3351'] as never,
+            'circle-color':        ['match', ['feature-state', 'status'], 'passed', '#ea580c', 'current', '#c2410c', '#ffffff'] as never,
+            'circle-stroke-color': ['match', ['feature-state', 'status'], 'current', '#fdba74', '#ea580c'] as never,
             'circle-stroke-width': ['match', ['feature-state', 'status'], 'current', 3, 2] as never,
           },
         });
@@ -305,7 +305,7 @@ export default function TransportRouteMap({ route }: { route: BusRoute }) {
             'text-padding': 7,
           },
           paint: {
-            'text-color': ['match', ['feature-state', 'status'], 'passed', '#ffffff', 'current', '#ffffff', '#1f3351'] as never,
+            'text-color': ['match', ['feature-state', 'status'], 'passed', '#ffffff', 'current', '#ffffff', '#ea580c'] as never,
           },
         });
 
@@ -567,7 +567,7 @@ export default function TransportRouteMap({ route }: { route: BusRoute }) {
 
         {!loaded && !errored && (
           <div className="absolute inset-0 flex items-center justify-center bg-[#f8fafc]">
-            <div className="h-8 w-8 animate-spin rounded-full border-2 border-[#1f3351] border-t-transparent" />
+            <div className="h-8 w-8 animate-spin rounded-full border-2 border-[#ea580c] border-t-transparent" />
           </div>
         )}
 
@@ -582,7 +582,7 @@ export default function TransportRouteMap({ route }: { route: BusRoute }) {
           <div className="pointer-events-none absolute left-3 top-16 z-10">
             <div className="rounded-xl bg-white/90 px-3 py-1.5 shadow-sm backdrop-blur-sm">
               <p className="text-[10px] font-bold uppercase tracking-wider text-[#64748b]">{stopLabel}</p>
-              <p className="text-sm font-semibold text-[#162740]">{stopName}</p>
+              <p className="text-sm font-semibold text-[#9a3412]">{stopName}</p>
             </div>
           </div>
         )}
@@ -593,7 +593,7 @@ export default function TransportRouteMap({ route }: { route: BusRoute }) {
             {([['follow','Follow',Locate],['free','Free',Compass],['overview','Overview',MapIcon]] as const).map(
               ([mode, label, Icon], mi) => (
                 <button key={mode} type="button" onClick={() => switchCamera(mode)}
-                  className={`flex items-center gap-1.5 px-3 py-2 text-xs font-semibold transition ${mi > 0 ? 'border-l border-[#e5e7eb]' : ''} ${camera === mode ? 'bg-[#1f3351] text-white' : 'text-[#64748b] hover:bg-[#f1f5f9]'}`}>
+                  className={`flex items-center gap-1.5 px-3 py-2 text-xs font-semibold transition ${mi > 0 ? 'border-l border-[#e5e7eb]' : ''} ${camera === mode ? 'bg-[#ea580c] text-white' : 'text-[#64748b] hover:bg-[#f1f5f9]'}`}>
                   <Icon className="h-3.5 w-3.5" aria-hidden />
                   {label}
                 </button>
@@ -607,18 +607,18 @@ export default function TransportRouteMap({ route }: { route: BusRoute }) {
           <div className="pointer-events-auto absolute bottom-3 left-3 right-3 z-10">
             <div className="flex items-center gap-2 rounded-2xl border border-[#e5e7eb] bg-white/90 px-3 py-2 shadow-sm backdrop-blur-sm">
               <button type="button" onClick={handleRestart} title="Restart"
-                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[#64748b] transition hover:bg-[#f1f5f9] hover:text-[#1f3351]">
+                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[#64748b] transition hover:bg-[#f1f5f9] hover:text-[#ea580c]">
                 <RotateCcw className="h-4 w-4" />
               </button>
               <button type="button" onClick={togglePlay} title={playing ? 'Pause' : 'Play'}
-                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#1f3351] text-white shadow transition hover:bg-[#0d2346]">
+                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#ea580c] text-white shadow transition hover:bg-[#c2410c]">
                 {playing ? <Pause className="h-4 w-4" /> : <Play className="h-4 w-4 translate-x-px" />}
               </button>
               <input type="range" min={0} max={1000} value={Math.round(progress * 1000)}
                 onChange={handleScrub} aria-label="Route progress"
-                className="h-1.5 flex-1 cursor-pointer accent-[#1f3351]" />
+                className="h-1.5 flex-1 cursor-pointer accent-[#ea580c]" />
               <button type="button" onClick={cycleSpeed} title="Change speed"
-                className="flex h-8 shrink-0 items-center justify-center rounded-full border border-[#e5e7eb] px-3 text-xs font-bold tabular-nums text-[#1f3351] transition hover:border-[#1f3351]">
+                className="flex h-8 shrink-0 items-center justify-center rounded-full border border-[#e5e7eb] px-3 text-xs font-bold tabular-nums text-[#ea580c] transition hover:border-[#ea580c]">
                 {speed}×
               </button>
             </div>
@@ -634,14 +634,14 @@ export default function TransportRouteMap({ route }: { route: BusRoute }) {
             <li key={`${name}-${i}`}>
               <button type="button" onClick={() => handleJumpToStop(i)}
                 className="group flex w-full items-center gap-2.5 rounded-xl border border-transparent px-3 py-2 text-left text-sm transition hover:border-[#e5e7eb] hover:bg-slate-50">
-                <span className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[10px] font-bold ${st==='current'?'bg-[#0d2346] text-white':st==='passed'?'bg-[#1f3351] text-white':'bg-[#e5e7eb] text-[#64748b]'}`}>
+                <span className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[10px] font-bold ${st==='current'?'bg-[#c2410c] text-white':st==='passed'?'bg-[#ea580c] text-white':'bg-[#e5e7eb] text-[#64748b]'}`}>
                   {i + 1}
                 </span>
-                <span className={`min-w-0 flex-1 truncate font-medium ${st==='current'?'text-[#0d2346]':st==='passed'?'text-[#1f3351]':'text-[#64748b]'}`}>
+                <span className={`min-w-0 flex-1 truncate font-medium ${st==='current'?'text-[#c2410c]':st==='passed'?'text-[#ea580c]':'text-[#64748b]'}`}>
                   {name}
                 </span>
                 {st === 'current' && (
-                  <span className="ml-auto shrink-0 text-[10px] font-bold uppercase tracking-wider text-[#0d2346]">Now</span>
+                  <span className="ml-auto shrink-0 text-[10px] font-bold uppercase tracking-wider text-[#c2410c]">Now</span>
                 )}
               </button>
             </li>
