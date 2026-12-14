@@ -218,12 +218,8 @@ export default function TransportRouteMap({ route }: { route: BusRoute }) {
 
       if (cancelled) return;
 
-      /* CDN worker URL — avoids Vite ?worker&url which doesn't work in Next.js */
-      try {
-        maplibre.setWorkerUrl(
-          'https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl-worker.mjs',
-        );
-      } catch { /* already set */ }
+      /* Worker served from public/ — copied from node_modules at build time */
+      try { maplibre.setWorkerUrl('/maplibre-worker.mjs'); } catch { /* already set */ }
 
       const map = new maplibre.Map({
         container: containerRef.current!,
