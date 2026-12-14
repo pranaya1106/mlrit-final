@@ -8,10 +8,10 @@ import { searchRoutes, viaSummary } from '@/lib/transport-routes';
 import { routeKm } from '@/lib/transport-geo';
 import TransportRouteMap from './TransportRouteMap';
 
-/* ── constants (match AIMS exactly) ── */
-const NAVY      = '#1f3351';
-const NAVY_DARK = '#0d2346';
-const ORANGE    = '#e85d04';
+/* ── constants ── */
+const GREEN      = '#16a34a';
+const GREEN_DARK = '#15803d';
+const ORANGE     = '#e85d04';
 
 /* ══════════════════════════════════════ ROUTE ROW ═══════════════ */
 
@@ -34,18 +34,18 @@ function RouteRow({
         onClick={() => onSelect(route.routeNumber)}
         aria-current={selected ? 'true' : undefined}
         aria-label={`Route ${route.routeNumber} from ${route.stops[0]} to MLRIT, ${route.stops.length} stops`}
-        className={`group flex w-full items-center gap-3 rounded-2xl border px-3.5 py-3 text-left transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1f3351]/50 ${
+        className={`group flex w-full items-center gap-3 rounded-2xl border px-3.5 py-3 text-left transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#16a34a]/50 ${
           selected
-            ? 'border-[#1f3351] bg-[#1f3351] text-white shadow-sm'
-            : 'border-[#e5e7eb] bg-white hover:border-[#1f3351]/40'
+            ? 'border-[#16a34a] bg-[#16a34a] text-white shadow-sm'
+            : 'border-[#e5e7eb] bg-white hover:border-[#16a34a]/40'
         }`}
       >
-        {/* Route number badge — h-10 w-10 rounded-xl, matches AIMS */}
+        {/* Route number badge */}
         <span
           className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-sm font-bold tabular-nums ${
             selected
               ? 'bg-white/15 text-white'
-              : 'bg-[#1f3351]/[0.07] text-[#1f3351]'
+              : 'bg-[#16a34a]/[0.07] text-[#16a34a]'
           }`}
         >
           {String(route.routeNumber).padStart(2, '0')}
@@ -54,7 +54,7 @@ function RouteRow({
         <span className="min-w-0 flex-1">
           <span
             className={`block truncate font-sans font-bold ${
-              selected ? 'text-white' : 'text-[#162740]'
+              selected ? 'text-white' : 'text-[#14532d]'
             }`}
             style={{ fontSize: '0.88rem' }}
           >
@@ -74,26 +74,25 @@ function RouteRow({
 }
 
 /* ══════════════════════════════════════ CONTACT CARD ════════════ */
-/* Matches AIMS exactly: rounded-2xl border px-3 py-2 gap-2.5 */
 
 function ContactCard({ label, name, contact }: { label: string; name: string; contact: string }) {
   return (
     <a
       href={`tel:${contact.replace(/\s/g, '')}`}
-      className="group flex min-w-0 items-center gap-2.5 rounded-2xl border border-[#e5e7eb] px-3 py-2 transition hover:border-[#1f3351] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1f3351]/50"
+      className="group flex min-w-0 items-center gap-2.5 rounded-2xl border border-[#e5e7eb] px-3 py-2 transition hover:border-[#16a34a] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#16a34a]/50"
       style={{ textDecoration: 'none' }}
     >
-      <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#1f3351]/10 text-[#1f3351]">
+      <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#16a34a]/10 text-[#16a34a]">
         <Phone className="h-3.5 w-3.5" aria-hidden="true" />
       </span>
       <span className="min-w-0 leading-tight">
         <span className="block text-[10px] font-bold uppercase tracking-wider text-[#64748b]">
           {label}
         </span>
-        <span className="block truncate text-sm font-semibold text-[#162740]">
+        <span className="block truncate text-sm font-semibold text-[#14532d]">
           {name}
         </span>
-        <span className="block text-xs tabular-nums text-[#596d86] group-hover:text-[#1f3351]">
+        <span className="block text-xs tabular-nums text-[#596d86] group-hover:text-[#16a34a]">
           {contact}
         </span>
       </span>
@@ -138,13 +137,11 @@ export default function TransportRoutes({ routes }: { routes: BusRoute[] }) {
   };
 
   return (
-    /* Matches AIMS: relative z-10 mx-auto w-full max-w-[1280px] px-4 pb-20 pt-8 sm:px-8 sm:pt-12 lg:px-12 */
     <div className="relative z-10 mx-auto w-full max-w-[1280px] px-4 pb-20 pt-8 sm:px-8 sm:pt-12 lg:px-12">
 
-      {/* Matches AIMS: grid grid-cols-1 gap-6 lg:grid-cols-12 */}
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
 
-        {/* ── Route picker sidebar ── lg:col-span-4 lg:sticky lg:top-28 */}
+        {/* ── Route picker sidebar ── */}
         <aside className="lg:col-span-4 lg:sticky lg:top-28 lg:self-start">
 
           {/* Search input */}
@@ -161,7 +158,7 @@ export default function TransportRoutes({ routes }: { routes: BusRoute[] }) {
               onChange={e => setQuery(e.target.value)}
               onKeyDown={e => { if (e.key === 'Escape') setQuery(''); }}
               placeholder="Search your area or stop, e.g. Miyapur"
-              className="w-full rounded-2xl border border-[#e5e7eb] bg-white py-3 pl-11 pr-4 text-sm text-[#162740] outline-none transition placeholder:text-[#94a3b8] focus:border-[#1f3351]"
+              className="w-full rounded-2xl border border-[#e5e7eb] bg-white py-3 pl-11 pr-4 text-sm text-[#14532d] outline-none transition placeholder:text-[#94a3b8] focus:border-[#16a34a]"
             />
           </label>
 
@@ -172,7 +169,7 @@ export default function TransportRoutes({ routes }: { routes: BusRoute[] }) {
             </span>
           </p>
 
-          {/* Route list — matches AIMS: max-h-[420px] lg:max-h-[calc(100vh-15rem)] */}
+          {/* Route list */}
           <ul
             onKeyDown={onListKey}
             className="mt-2 flex max-h-[420px] flex-col gap-1.5 overflow-y-auto pr-1 lg:max-h-[calc(100vh-15rem)]"
@@ -198,26 +195,24 @@ export default function TransportRoutes({ routes }: { routes: BusRoute[] }) {
           </ul>
         </aside>
 
-        {/* ── Selected route detail — lg:col-span-8 ── */}
+        {/* ── Selected route detail ── */}
         {selected && (
           <section
             ref={detailRef}
             className="scroll-mt-24 lg:col-span-8"
             aria-labelledby={`route-${selected.routeNumber}-heading`}
           >
-            {/* Card — matches AIMS exactly */}
             <div className="rounded-[28px] border border-[#e5e7eb] bg-white p-4 shadow-[0_10px_30px_rgba(0,0,0,0.04)] sm:p-6">
 
-              {/* Route header — flex-col mobile, flex-row sm+ */}
+              {/* Route header */}
               <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
                 <div className="min-w-0">
-                  {/* Eyebrow — matches AIMS: text-xs font-bold uppercase tracking-[0.18em] */}
-                  <p className="text-xs font-bold uppercase tracking-[0.18em] text-[#1f3351]">
+                  <p className="text-xs font-bold uppercase tracking-[0.18em] text-[#16a34a]">
                     Route {String(selected.routeNumber).padStart(2, '0')}
                   </p>
                   <h2
                     id={`route-${selected.routeNumber}-heading`}
-                    className="mt-1 text-xl font-bold tracking-tight text-[#162740] sm:text-2xl"
+                    className="mt-1 text-xl font-bold tracking-tight text-[#14532d] sm:text-2xl"
                   >
                     {selected.stops[0]}{' '}
                     <span className="text-[#94a3b8]">→</span>{' '}
@@ -229,7 +224,7 @@ export default function TransportRoutes({ routes }: { routes: BusRoute[] }) {
                   </p>
                 </div>
 
-                {/* Contact cards — grid on small mobile, flex on sm+ */}
+                {/* Contact cards */}
                 <div className="grid grid-cols-1 min-[360px]:grid-cols-2 gap-2 sm:flex sm:shrink-0">
                   <ContactCard
                     label="Route Incharge"
@@ -244,7 +239,7 @@ export default function TransportRoutes({ routes }: { routes: BusRoute[] }) {
                 </div>
               </div>
 
-              {/* Map + controls + stop list — key forces remount on route change */}
+              {/* Map + controls + stop list */}
               <TransportRouteMap key={selected.routeNumber} route={selected} />
 
               {/* Disclaimer */}
@@ -265,7 +260,7 @@ export default function TransportRoutes({ routes }: { routes: BusRoute[] }) {
           style={{
             fontSize: 'clamp(1.1rem,2.2vw,1.5rem)',
             letterSpacing: '-0.02em',
-            color: NAVY_DARK,
+            color: GREEN_DARK,
           }}
         >
           Transport Incharges
