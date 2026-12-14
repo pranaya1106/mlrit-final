@@ -128,9 +128,13 @@ export const NAV_PRIMARY: NavItem[] = [
       {
         heading: 'Quality',
         links: [
-          { label: 'IQAC', href: '/iqac' },
-          { label: 'AQAR', href: '/iqac/aqar' },
-          { label: 'NBA',  href: '/iqac/nba' },
+          { label: 'Overview',       href: '/iqac' },
+          { label: 'Composition',    href: '/iqac/composition' },
+          { label: 'Best Practices', href: '/iqac/best-practices' },
+          { label: 'Distinctiveness',href: '/iqac/distinctiveness' },
+          { label: 'Reports',        href: '/iqac/reports' },
+          { label: 'Feedback & SSS', href: '/iqac/feedback' },
+          { label: 'Contact Us',     href: '/iqac/contact' },
         ],
       },
     ],
