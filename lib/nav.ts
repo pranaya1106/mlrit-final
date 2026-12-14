@@ -124,20 +124,7 @@ export const NAV_PRIMARY: NavItem[] = [
   },
   {
     label: 'IQAC',
-    cols: [
-      {
-        heading: 'Quality',
-        links: [
-          { label: 'Overview',       href: '/iqac' },
-          { label: 'Composition',    href: '/iqac/composition' },
-          { label: 'Best Practices', href: '/iqac/best-practices' },
-          { label: 'Distinctiveness',href: '/iqac/distinctiveness' },
-          { label: 'Reports',        href: '/iqac/reports' },
-          { label: 'Feedback & SSS', href: '/iqac/feedback' },
-          { label: 'Contact Us',     href: '/iqac/contact' },
-        ],
-      },
-    ],
+    href: '/iqac',
   },
   {
     label: 'Examinations',
