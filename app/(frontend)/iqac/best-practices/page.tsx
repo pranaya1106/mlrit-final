@@ -20,7 +20,7 @@ export default function BestPracticesPage() {
       />
       <IQACQuickNav active="/iqac/best-practices" />
 
-      <Section>
+      <Section compact>
         <H2 italic="">Best Practices</H2>
         <div className="mt-4 md:mt-6 grid gap-4 md:gap-5 max-w-[960px]">
           {IQAC_BEST_PRACTICES.map((p, i) => (

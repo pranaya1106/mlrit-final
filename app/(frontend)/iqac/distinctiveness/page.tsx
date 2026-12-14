@@ -24,7 +24,7 @@ export default function DistinctivenessPage() {
       />
       <IQACQuickNav active="/iqac/distinctiveness" />
 
-      <Section>
+      <Section compact>
         <H2 italic="">{D.title}</H2>
         <div className="mt-4 space-y-4 max-w-[860px]">
           {D.intro.map((para, i) => (

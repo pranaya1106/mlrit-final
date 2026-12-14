@@ -20,7 +20,7 @@ export default function ContactIQACPage() {
       />
       <IQACQuickNav active="/iqac/contact" />
 
-      <Section>
+      <Section compact>
         <H2 italic="">Contact Us</H2>
         <Reveal preset="up">
           <div className="mt-4 md:mt-6 rounded-2xl border border-border bg-white p-5 md:p-8 max-w-[560px]">

@@ -57,7 +57,7 @@ export default async function NBAPage() {
         <div className="flex-1 min-w-0">
 
           {/* About NBA */}
-          <Section id="about">
+          <Section compact id="about">
             <H2 italic="NBA">{copy('about', 'About')}</H2>
             <div className="mt-4 md:mt-6 grid md:grid-cols-2 gap-4 md:gap-8">
               <Reveal preset="right">
@@ -87,7 +87,7 @@ export default async function NBAPage() {
           </Section>
 
           {/* Accredited Programmes */}
-          <Section id="programmes" surface>
+          <Section compact id="programmes" surface>
             <H2 italic="programmes">{copy('accredited', 'Accredited')}</H2>
             <Lede>{copy('theFollowingBTech', 'The following B.Tech programmes at MLRIT are currently accredited by the National Board of Accreditation under the Tier-1 framework.')}</Lede>
             <div className="mt-5 md:mt-8 overflow-hidden rounded-2xl border border-border bg-white shadow-card-soft">
@@ -133,7 +133,7 @@ export default async function NBAPage() {
           </Section>
 
           {/* DCP Reports */}
-          <Section id="dcp">
+          <Section compact id="dcp">
             <H2 italic="Reports">DCP</H2>
             <Lede>Departmental Compliance Profile (DCP) documents for each NBA-accredited programme at MLRIT.</Lede>
             <Stagger className="mt-5 md:mt-8 grid md:grid-cols-3 gap-3 md:gap-5" delay={0.07}>

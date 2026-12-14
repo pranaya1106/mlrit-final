@@ -20,7 +20,7 @@ export default function ReportsPage() {
       />
       <IQACQuickNav active="/iqac/reports" />
 
-      <Section>
+      <Section compact>
         <H2 italic="">Reports</H2>
         <LinkList items={IQAC_REPORTS} />
       </Section>

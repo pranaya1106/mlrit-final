@@ -73,7 +73,7 @@ export default async function AQARPage() {
         <div className="flex-1 min-w-0">
 
           {/* About */}
-          <Section id="about">
+          <Section compact id="about">
             <H2 italic="">{copy('aboutHeading', 'About AQAR')}</H2>
             <div className="mt-4 md:mt-6 grid md:grid-cols-2 gap-4 md:gap-8">
               <Reveal preset="right">
@@ -98,7 +98,7 @@ export default async function AQARPage() {
           </Section>
 
           {/* Reports */}
-          <Section id="reports" surface>
+          <Section compact id="reports" surface>
             <H2 italic="">{copy('reportsHeading', 'AQAR Reports')}</H2>
             <Lede>
               {copy('reportsLede', 'Annual Quality Assurance Reports for each academic year. Click to download the PDF.')}

@@ -46,7 +46,7 @@ export default function IQACPage() {
         </aside>
         <div className="flex-1 min-w-0">
 
-          <Section id="about">
+          <Section compact id="about">
             <H2 italic="">Overview</H2>
             <Reveal preset="right">
               <p className="mt-6 text-foreground leading-relaxed text-[1.05rem] max-w-[860px]">{IQAC_OVERVIEW}</p>
@@ -59,7 +59,7 @@ export default function IQACPage() {
             </Reveal>
           </Section>
 
-          <Section id="vision-mission">
+          <Section compact id="vision-mission">
             <H2 italic="">Vision &amp; Mission</H2>
             <div className="mt-4 md:mt-6 grid md:grid-cols-2 gap-3 md:gap-6">
               <Reveal preset="right">
@@ -84,14 +84,14 @@ export default function IQACPage() {
             </div>
           </Section>
 
-          <Section id="quality-policy">
+          <Section compact id="quality-policy">
             <H2 italic="">Quality Policy</H2>
             <Reveal preset="right">
               <p className="mt-6 text-foreground leading-relaxed text-[1.05rem] max-w-[860px]">{IQAC_QUALITY_POLICY}</p>
             </Reveal>
           </Section>
 
-          <Section id="functions">
+          <Section compact id="functions">
             <H2 italic="">Functions</H2>
             <ol className="mt-4 md:mt-6 grid md:grid-cols-2 gap-3 max-w-[1000px]">
               {IQAC_FUNCTIONS.map((fn, i) => (

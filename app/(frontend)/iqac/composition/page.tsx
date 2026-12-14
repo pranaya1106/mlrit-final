@@ -27,7 +27,7 @@ export default function CompositionPage() {
       />
       <IQACQuickNav active="/iqac/composition" />
 
-      <Section>
+      <Section compact>
         <H2 italic="">IQAC Composition</H2>
         <Lede>{IQAC_COMPOSITION_INTRO}</Lede>
         <Reveal preset="up" delay={0.08}>

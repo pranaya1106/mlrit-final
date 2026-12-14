@@ -20,7 +20,7 @@ export default function FeedbackPage() {
       />
       <IQACQuickNav active="/iqac/feedback" />
 
-      <Section>
+      <Section compact>
         <H2 italic="">Feedback &amp; SSS</H2>
         <LinkList items={IQAC_FEEDBACK_LINKS} />
       </Section>
