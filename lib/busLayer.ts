@@ -693,7 +693,7 @@ export function buildBusModel(): THREE.Group {
     group.add(rArch)
   }
 
-  group.traverse((obj) => { obj.frustumCulled = false })
+  group.traverse((obj: THREE.Object3D) => { obj.frustumCulled = false })
   return group
 }
 
