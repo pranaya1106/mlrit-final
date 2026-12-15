@@ -20,6 +20,7 @@ type Card = {
  * load, so each tab always has a full grid.
  */
 const UG: Card[] = [
+  { slug: 'hs',           dept: 'H&S',     name: 'Freshman',                        meta: 'B.Tech · 1 Year',              desc: 'STEM foundation — mathematics, physics, chemistry, communication and critical thinking before you specialise.', accent: 'green'  },
   { slug: 'cse',          dept: 'CSE',     name: 'Computer Science & Engineering',  meta: 'B.Tech · 4 Years · 240 seats', desc: 'Industry-aligned curriculum across AI/ML, systems, web and cybersecurity.',     accent: 'green'  },
   { slug: 'aiml',         dept: 'AIML',    name: 'AI & Machine Learning',           meta: 'B.Tech · 4 Years',             desc: 'Foundational ML, deep learning and applied AI research on dedicated GPU hardware.', accent: 'orange' },
   { slug: 'cse-ds',       dept: 'CSE-DS',  name: 'CSE — Data Science',              meta: 'B.Tech · 4 Years',             desc: 'Statistics, ML, deep learning, big-data and visualisation with industry capstones.', accent: 'orange' },
