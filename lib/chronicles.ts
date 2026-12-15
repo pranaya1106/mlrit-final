@@ -94,6 +94,20 @@ export const ARCHIVE: Story[] = [
   { section: 'Events',     title: 'RoboTek 2K24 — ECE department hosts a national robotics meet', href: 'https://mlrit.ac.in/robotek-2k24-organized-by-dept-of-ece/news/', img: 'https://mlrit.ac.in/wp-content/uploads/2024/05/Robotics.png', meta: 'ECE Dept · 15 May 2024 · 5 min' },
 ];
 
+export type Newsletter = {
+  label: string;
+  vol: string;
+  href: string;
+};
+
+export const NEWSLETTERS: Newsletter[] = [
+  { label: 'Vol. 2 · Issue 3', vol: 'VOL. 2  NO. 3', href: 'http://files.mlrit.ac.in/News_Lettters/MLRIT_NEWSLETTER_Vol.2.Issue_3.pdf' },
+  { label: 'Vol. 2 · Issue 2', vol: 'VOL. 2  NO. 2', href: 'http://files.mlrit.ac.in/News_Lettters/MLRIT_NEWSLETTER_Vol.2.Issue_2.pdf' },
+  { label: 'Vol. 2 · Issue 1', vol: 'VOL. 2  NO. 1', href: 'http://files.mlrit.ac.in/News_Lettters/MLRIT_NEWSLETTER_Vol.2.Issue_1.pdf' },
+  { label: 'Vol. 1 · Issue 2', vol: 'VOL. 1  NO. 2', href: 'http://files.mlrit.ac.in/News_Lettters/MLRIT_NEWSLETTER_Vol.Issue_2.pdf' },
+  { label: 'Vol. 1 · Issue 1', vol: 'VOL. 1  NO. 1', href: 'http://files.mlrit.ac.in/News_Lettters/MLRIT_NEWSLETTER_Vol.1_Issue_1.pdf' },
+];
+
 export const PHOTO_ESSAY = [
   { tag: '14 Mar 2026 · Annual Day', title: 'Trishna 2K26 — when two decades took a bow', href: 'https://mlrit.ac.in/21st-annual-day-celebrations/news/', img: 'https://mlrit.ac.in/wp-content/uploads/2026/04/annual-day2.jpeg' },
   { tag: '28 Jul 2025 · Graduation', title: 'Caps in the air, a class on its way out',     href: 'https://mlrit.ac.in/graduation-day-2025/news/',           img: 'https://mlrit.ac.in/wp-content/uploads/2025/07/Grad.jpg' },

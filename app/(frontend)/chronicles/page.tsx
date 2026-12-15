@@ -4,6 +4,7 @@ import {
   MOST_READ,
   IN_BRIEF,
   PHOTO_ESSAY,
+  NEWSLETTERS,
 } from '@/lib/chronicles';
 import { getLiveNews, getArchivedNews, formatNewsDate } from '@/lib/newsApi';
 import { buildLeadStory, buildRecentStories, buildTierStories, buildArchiveStories, LIVE_FEED_SIZE } from '@/lib/frontPage';
@@ -282,6 +283,30 @@ export default async function ChroniclesPage() {
 
         {/* ARCHIVE — auto-populated as items roll out of the current issue */}
         <StoryGrid id="archive" title="From The Archives" trail={copy('olderStories', 'Older stories')} stories={ARCHIVE_STORIES} />
+
+        {/* NEWSLETTERS */}
+        <section id="newsletters" className="border-b-2 border-black scroll-mt-32 pb-8">
+          <SectionHead title="Newsletters" trail="PDF EDITIONS" />
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
+            {NEWSLETTERS.map((n) => (
+              <a
+                key={n.href}
+                href={n.href}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="group flex flex-col justify-between border-2 border-black p-5 hover:bg-black hover:text-white transition-colors duration-200"
+              >
+                <span className="font-mono uppercase tracking-[0.15em] text-[0.6rem] text-black/50 group-hover:text-white/60 mb-3">
+                  MLRIT NEWSLETTER
+                </span>
+                <p className="font-display font-bold text-xl leading-tight mb-4">{n.label}</p>
+                <span className="font-mono uppercase tracking-[0.15em] text-[0.65rem] text-primary group-hover:text-white border-b border-primary group-hover:border-white pb-0.5 self-start">
+                  Download PDF ↓
+                </span>
+              </a>
+            ))}
+          </div>
+        </section>
       </main>
     </div>
   );

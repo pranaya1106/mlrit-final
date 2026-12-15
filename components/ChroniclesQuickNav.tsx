@@ -5,6 +5,7 @@ const CHRONICLES_NAV = [
   { label: 'More Stories',   href: '#issue' },
   { label: 'Photo Essay',    href: '#photo-essay' },
   { label: 'Archive',        href: '#archive' },
+  { label: 'Newsletters',    href: '#newsletters' },
 ];
 
 export default function ChroniclesQuickNav() {
