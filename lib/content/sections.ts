@@ -162,6 +162,15 @@ export const CONTENT_SECTIONS = {
         ],
         defaultItems: [
           {
+            id: "hs",
+            slug: "hs",
+            dept: "H&S",
+            name: "Freshman",
+            meta: "B.Tech · 1 Year",
+            desc: "STEM foundation — mathematics, physics, chemistry, communication and critical thinking before you specialise.",
+            accent: "green",
+          },
+          {
             id: "cse",
             slug: "cse",
             dept: "CSE",
