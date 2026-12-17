@@ -77,7 +77,7 @@ export const IQAC_COMPOSITION: CompositionGroup[] = [
       m('Dr. N Prameela', 'HoD, Computer Science & Engineering – Wing 2'),
       m('Dr. K Sivakrishna', 'HoD, Computer Science & Engineering - AIML'),
       m('Dr. Sridhar Mourya', 'HoD, Computer Science & Engineering – DS'),
-      m('Dr. R Arvind Singh', 'Professor of Eminence, Aeronautical Engineering'),
+      m('Mr. A Sai Kumar', 'Professor of Eminence, Aeronautical Engineering'),
       m('Dr. N Anuradha', 'HoD, Mechanical Engineering'),
       m('Dr. V Thrimurthulu', 'HoD, Electronics & Communication Engineering'),
       m('Dr. Ramesh', 'HoD, Electrical & Electronics Engineering'),
