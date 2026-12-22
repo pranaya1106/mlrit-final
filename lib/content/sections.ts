@@ -818,11 +818,6 @@ export const CONTENT_SECTIONS = {
         defaultItems: [
           { id: "2023-24", year: "2023–24", file: "/iqac/aqar/aqar-2023-24.pdf", available: "yes", latest: "yes" },
           { id: "2022-23", year: "2022–23", file: "/iqac/aqar/aqar-2022-23.pdf", available: "yes", latest: "" },
-          { id: "2020-21", year: "2020–21", file: "/iqac/aqar/aqar-2020-21.pdf", available: "", latest: "" },
-          { id: "2019-20", year: "2019–20", file: "/iqac/aqar/aqar-2019-20.pdf", available: "", latest: "" },
-          { id: "2018-19", year: "2018–19", file: "/iqac/aqar/aqar-2018-19.pdf", available: "", latest: "" },
-          { id: "2017-18", year: "2017–18", file: "/iqac/aqar/aqar-2017-18.pdf", available: "", latest: "" },
-          { id: "2016-17", year: "2016–17", file: "/iqac/aqar/aqar-2016-17.pdf", available: "", latest: "" },
         ],
       },
     ],

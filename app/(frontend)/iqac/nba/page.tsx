@@ -97,7 +97,6 @@ export default async function NBAPage() {
                     <th className="px-3 md:px-6 py-3 md:py-4 font-mono text-[0.68rem] tracking-[0.16em] uppercase text-muted">{copy('programme', 'Programme')}</th>
                     <th className="px-3 md:px-6 py-3 md:py-4 font-mono text-[0.68rem] tracking-[0.16em] uppercase text-muted hidden md:table-cell">{copy('accreditationCycle', 'Accreditation Cycle')}</th>
                     <th className="px-3 md:px-6 py-3 md:py-4 font-mono text-[0.68rem] tracking-[0.16em] uppercase text-muted">{copy('status', 'Status')}</th>
-                    <th className="px-3 md:px-6 py-3 md:py-4 font-mono text-[0.68rem] tracking-[0.16em] uppercase text-muted">DCP</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -113,17 +112,6 @@ export default async function NBAPage() {
                           <span className="w-1.5 h-1.5 rounded-full bg-secondary" />
                           {p.status}
                         </span>
-                      </td>
-                      <td className="px-3 md:px-6 py-3 md:py-4">
-                        <a
-                          href={p.dcp}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="inline-flex items-center gap-1.5 text-secondary font-semibold text-[0.82rem] hover:gap-2.5 transition-all"
-                        >
-                          <svg width="13" height="13" viewBox="0 0 13 13" fill="none" aria-hidden>
-                            <path d="M6.5 1.5v7M4 6.5l2.5 2.5 2.5-2.5M1.5 11h10" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"/>
-                          </svg>{copy('download', 'Download')}</a>
                       </td>
                     </tr>
                   ))}
