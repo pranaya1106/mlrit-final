@@ -78,10 +78,27 @@ GREETING_PATTERNS = {
 # phrases like "eligibility" or "how do I apply" reliably resolve to the right overview page
 # instead of falling back to weaker, less-reliable department/source-derived guesses.
 CANONICAL_ROUTE_SYNONYMS = {
-    "admissions": ["admission", "admissions", "apply", "eligibility", "admission process", "how do i apply", "how to apply"],
-    "placements": ["placement", "placements", "recruiter", "recruiters", "company", "companies"],
-    "academics": ["academics", "academic", "curriculum", "regulations", "regulation"],
-    "examinations": ["examination", "examinations", "exam", "exams", "result", "results"],
+    "fees": ["fee structure", "tuition fee", "tuition fees", "college fee", "college fees", "annual fee", "annual fees", "fee details", "fees", "fee"],
+    "scholarships": ["scholarship", "scholarships", "fee waiver", "fee reimbursement", "ts epass", "epass"],
+    "eligibility": ["eligibility", "eligibility criteria", "admission eligibility", "qualifying marks"],
+    "b-category": ["b-category", "b category", "category b", "management quota", "nri quota"],
+    "counselling": ["counselling", "counseling", "eamcet counselling", "seat allotment", "web options"],
+    "how-to-apply": ["how to apply", "how do i apply", "application process", "admission process"],
+    "admissions": ["admission", "admissions", "apply"],
+    "placement-statistics": ["placement statistics", "placement stats", "placement record", "highest package", "salary package"],
+    "recruiters": ["recruiter", "recruiters", "recruiting companies", "companies list", "company", "companies"],
+    "certifications": ["global certification", "global certifications", "certifications", "sap certification", "servicenow certification"],
+    "mous": ["mou", "mous", "memorandum of understanding", "industry partnerships", "centres of excellence", "centre of excellence"],
+    "placements": ["placement", "placements"],
+    "syllabus": ["syllabus", "syllabi"],
+    "timetable": ["timetable", "time table", "exam schedule", "examination schedule"],
+    "regulations": ["regulations", "regulation", "academic regulations"],
+    "results": ["exam result", "exam results", "semester results", "results", "result"],
+    "academics": ["academics", "academic", "curriculum"],
+    "examinations": ["examination", "examinations", "exam", "exams"],
+    "facilities": ["facilities", "campus facilities", "amenities", "infrastructure"],
+    "clubs": ["clubs", "club", "student clubs"],
+    "rankings": ["rankings", "ranking", "awards"],
     "departments": ["departments"],
     "hostel": ["hostel", "hostels"],
     "library": ["library"],
@@ -93,6 +110,26 @@ CANONICAL_ROUTE_SYNONYMS = {
     "nirf": ["nirf"],
     "chronicles": ["chronicles"],
     "events": ["events", "event"],
+    "anti-ragging": ["anti-ragging", "anti ragging", "antiragging", "ragging"],
+    "grievance": ["grievance", "grievances", "grievance portal", "redressal", "complaint portal"],
+    "icc": ["icc", "internal complaints committee", "sexual harassment", "harassment", "posh"],
+    "women-cell": ["women empowerment cell", "women empowerment", "women cell", "wec"],
+    "sc-st": ["sc-st committee", "sc st committee", "sc/st committee", "sc-st cell", "sc st cell", "sc/st"],
+    "student-counsellor": ["student counsellor", "student counselor", "counsellor", "counselor", "counselling committee"],
+    "iic": ["institution industry cell", "iic"],
+    "rti": ["rti committee", "rti", "right to information", "pio", "first appellate authority"],
+    "committees": ["committees", "committee", "statutory committees", "welfare cells"],
+    "policies": ["admission policies", "reservation policy", "code of conduct", "policies"],
+    "citizen-charter": ["citizen charter", "grade card", "marks memo", "transcripts"],
+    "instagram": ["instagram", "insta"],
+    "linkedin": ["linkedin"],
+    "facebook": ["facebook"],
+    "youtube": ["youtube"],
+    "twitter": ["twitter", "x.com"],
+    "brochure": ["brochure", "prospectus"],
+    "campushub": ["campushub", "campus hub"],
+    "lms": ["lms", "learning management system"],
+    "exam-portal": ["exam portal", "examination portal"],
 }
 
 
@@ -115,7 +152,7 @@ def match_canonical_route(query_lower: str) -> Optional[str]:
 # or "Placement statistics" (information requests, must go through RAG).
 PURE_NAVIGATION_SYNONYMS = {
     "placements": [
-        "placement", "placements", "placement cell", "placement office",
+        "placement page", "placements page", "placement cell", "placement office",
         "training and placement", "training & placement", "career cell",
         "career services",
     ],
@@ -132,15 +169,12 @@ PURE_NAVIGATION_SYNONYMS = {
     # navigates immediately via the existing NAVIGATION_KEYWORDS path.
     "library": ["library"],
     "hostel": ["hostel"],
-    "principal": ["principal"],
-    "faculty": ["faculty"],
     "academics": ["academics", "academic"],
     "research": ["research"],
     "iqac": ["iqac"],
     "nirf": ["nirf"],
     "chronicles": ["news"],
     "events": ["events", "event"],
-    "clubs": ["clubs", "club"],
     "contact": ["contact"],
     "about": ["about"],
 }
@@ -171,6 +205,26 @@ def detect_pure_navigation(query: str) -> Tuple[Optional[str], Optional[str]]:
 # Keywords for general college information queries
 GENERAL_INFO_KEYWORDS = [
     "admission",
+    "admissions",
+    "branch",
+    "branches",
+    "programme",
+    "programmes",
+    "programs",
+    "courses",
+    "undergraduate",
+    "postgraduate",
+    "eligibility",
+    "management quota",
+    "scholarships",
+    "governance",
+    "infrastructure",
+    "chairman",
+    "vice chairman",
+    "principal",
+    "director",
+    "founder",
+    "secretary",
     "fee",
     "fees",
     "scholarship",
@@ -208,6 +262,8 @@ GENERAL_INFO_KEYWORDS = [
     "established",
     "founded",
     "history",
+    "institution",
+    "institute",
     "program",
     "course",
     "curriculum",
@@ -218,7 +274,15 @@ GENERAL_INFO_KEYWORDS = [
     "alumni",
     "event",
     "fest",
+    "fests",
+    "activities",
+    "activity",
+    "extracurricular",
+    "hackathon",
+    "hackathons",
     "cultural",
+    "games",
+    "nss",
     "technical",
     "internship",
     "project",
@@ -231,6 +295,197 @@ GENERAL_INFO_KEYWORDS = [
     "document",
     "documents",
     "hod",
+    "crt",
+    "qualification",
+    "qualifications",
+    "preparation",
+    "programming language",
+    "programming languages",
+    # Academic & curriculum keywords:
+    "subject",
+    "subjects",
+    "third year",
+    "second year",
+    "first year",
+    "fourth year",
+    "final year",
+    "1st year",
+    "2nd year",
+    "3rd year",
+    "4th year",
+    "3-1",
+    "3-2",
+    "2-1",
+    "2-2",
+    "4-1",
+    "4-2",
+    "1-1",
+    "1-2",
+    "semester",
+    "semesters",
+    "sem",
+    "sems",
+    "curriculum",
+    "syllabus",
+    "syllabi",
+    "elective",
+    "electives",
+    "regulation",
+    "regulations",
+    "academic",
+    "academics",
+    # Institutional leadership & governance:
+    "chairman",
+    "vice chairman",
+    "secretary",
+    "treasurer",
+    "director",
+    "dean",
+    "founder",
+    "founder chairman",
+    "patron",
+    "laxman reddy",
+    "marri laxman reddy",
+    "lakshman reddy",
+    "marri lakshman reddy",
+    "marri lakshman",
+    "lakshman",
+    "marri laxman",
+    "laxman",
+    "legacy",
+    "about legacy",
+    "mlrit legacy",
+    "history of mlrit",
+    "milestones",
+    "rajashekar reddy",
+    "marri rajashekhar reddy",
+    "shravan kumar",
+    "svs prasad",
+    "radhika devi",
+    "governing body",
+    "governing council",
+    "internal governance",
+    "governance",
+    "statutory bodies",
+    "management",
+    "governor",
+    "dhiren",
+    "dhiren reddy",
+    "anushreya",
+    "anushreya reddy",
+    "mamtha",
+    "mamtha reddy",
+    "mamata",
+    "mamata reddy",
+    "kmr educational society",
+    "safe",
+    "safety",
+    "security",
+    "secure",
+    "cctv",
+    "warden",
+    "helpline",
+    "career",
+    "growth",
+    "career growth",
+    "skills",
+    "certification",
+    "certifications",
+    "entrepreneurship",
+    "startup",
+    "engineering",
+    "stem",
+    "future",
+    "full form",
+    "stands for",
+    "abbreviation",
+    "acronym",
+    "mlr",
+    # Campus, Facilities & Disclosures:
+    "vision",
+    "mission",
+    "core values",
+    "mandatory disclosure",
+    "mandatory disclosures",
+    "aicte",
+    "anti ragging",
+    "anti-ragging",
+    "ragging",
+    "ragged",
+    "grievance",
+    "grievances",
+    "redressal",
+    "icc",
+    "harassment",
+    "posh",
+    "women empowerment",
+    "women cell",
+    "sc-st",
+    "sc st",
+    "student counsellor",
+    "student counselor",
+    "counsellor",
+    "iic",
+    "institution industry cell",
+    "rti",
+    "right to information",
+    "committee",
+    "committees",
+    "cell",
+    "cells",
+    "rac",
+    "rec",
+    "policies",
+    "reservation policy",
+    "code of conduct",
+    "instagram",
+    "insta",
+    "linkedin",
+    "facebook",
+    "twitter",
+    "youtube",
+    "social media",
+    "campus",
+    "mlid",
+    "mlrs",
+    "eamcet code",
+    "eapcet code",
+    "college code",
+    "brochure",
+    "prospectus",
+    "campushub",
+    "lms",
+    "exam portal",
+    "obe portal",
+    "library",
+    "marri balreddy",
+    "sti hub",
+    "hospital",
+    "amenities",
+    "facilities",
+    "green campus",
+    "chronicles",
+    "annual day",
+    "trishna",
+    "traditional day",
+    "zignasa",
+    "zenith",
+    "equinox",
+    "nss",
+    "citizen charter",
+    "transcripts",
+    "grade card",
+    "marks memo",
+    "timetable",
+    "timetables",
+    "hod",
+    "hods",
+    "heads of departments",
+    "department heads",
+    "ug",
+    "pg",
+    "undergraduate",
+    "postgraduate",
 ]
 
 # Self-references that always mean the query is about MLRIT, regardless of topic.
@@ -259,19 +514,65 @@ _FOLLOWUP_STOPWORDS = {
     "what", "which", "who", "how", "when", "where", "why", "i", "you", "we",
     "they", "it", "this", "that", "these", "those", "and", "or", "in", "on",
     "at", "be", "can", "could", "would", "should", "will", "my", "me",
+    "their", "theirs", "his", "her", "hers", "its", "them", "him", "about",
+    "there", "have", "has", "had", "with", "from", "by", "some", "any",
+    "much", "many", "tell", "give", "know",
 }
 _GENERIC_FOLLOWUP_WORDS = {
     "document", "documents", "detail", "details", "process", "steps", "step",
     "criteria", "requirement", "requirements", "required", "more", "else",
     "fee", "fees", "cost", "deadline", "need", "needed", "available",
     "list", "info", "information", "date", "dates", "time", "duration",
+    # Faculty & People follow-ups:
+    "qualification", "qualifications", "degree", "degrees", "education",
+    "experience", "background", "research", "profile", "contact", "email",
+    "phone", "number", "designation", "role", "cabin", "office", "room",
+    "hod", "head", "professor", "professors", "faculty", "staff",
+    # Placements, Companies & Packages:
+    "company", "companies", "offer", "offers", "offered", "offering",
+    "package", "packages", "salary", "lpa", "ctc", "highest", "average",
+    "lowest", "median", "top", "recruiter", "recruiters", "recruited",
+    "visiting", "visit", "selection", "interview", "rounds", "round",
+    "hire", "hiring", "placed", "placement", "internship", "internships", "stipend",
+    # Training, CRT & Skills:
+    "language", "languages", "programming", "coding", "technical", "skills",
+    "skill", "topics", "topic", "prepare", "preparation", "syllabus",
+    "subject", "subjects", "course", "courses", "learn", "study", "guidance",
+    "training", "crt",
+    # Elliptical clarifications, skepticism & branch/person follow-ups:
+    "basis", "assume", "assuming", "proof", "evidence", "source", "sources",
+    "calculate", "calculated", "calculation", "formula", "methodology",
+    "true", "really", "actually", "truth", "accurate", "verified", "verify",
+    "branch", "branches", "department", "departments", "other", "rest", "remaining",
+    "stem", "explain", "mean", "meaning", "stand", "stands", "ratio",
+    "rate", "percentage", "percent", "girls", "boys", "girl", "boy", "women",
+    "eligible", "eligibility", "graduating", "unique", "total", "students",
 }
 
+_INTERROGATIVE_FOLLOWUP_RE = re.compile(
+    r"^(?:"
+    r"(?:on\s+what|what(?:'s| is)\s+the)\s+basis"
+    r"|(?:how|why|really|seriously)\??"
+    r"|(?:how|why)\s+(?:so|come|can\s+we\s+assume|is\s+that|does\s+that|would\s+that)\b.*"
+    r"|is\s+(?:that|this|it)\s+(?:really\s+)?(?:true|accurate|real|safe|verified)\b.*"
+    r"|who\s+is\s+(?:he|she|they|him|her)\b.*"
+    r"|what\s+(?:about|is)\s+(?:he|she|that|this|other\s+(?:branches|departments)|the\s+other\s+one)\b.*"
+    r"|which\s+(?:stem|one|branch|department|program|campus)\b.*"
+    r"|(?:can\s+you\s+)?explain(?:\s+that|\s+this|\s+more|\s+further)?\??"
+    r"|(?:tell\s+me\s+)?more(?:\s+about\s+(?:that|this|him|her|it))?\??"
+    r")[\s?!.]*$",
+    re.IGNORECASE,
+)
 
-def _is_generic_followup(query: str) -> bool:
-    """True if every content word in the query is a generic continuation word
-    rather than a new, specific topic (e.g. "bitcoin", "quantum physics")."""
-    words = re.findall(r"[a-z]+", query.lower())
+
+def _is_generic_followup(query: str, conversation_history: Optional[list] = None) -> bool:
+    """True if the query is a generic or elliptical continuation rather than a new unrelated topic."""
+    q_low = (query or "").lower().strip()
+    if not q_low:
+        return False
+    if conversation_history and _INTERROGATIVE_FOLLOWUP_RE.match(q_low):
+        return True
+    words = re.findall(r"[a-z]+", q_low)
     content_words = [w for w in words if w not in _FOLLOWUP_STOPWORDS]
     return bool(content_words) and all(w in _GENERIC_FOLLOWUP_WORDS for w in content_words)
 
@@ -391,6 +692,12 @@ class QueryRouter:
 
         if any(ref in query_lower for ref in MLRIT_SELF_REFERENCES):
             return True
+        try:
+            from administration_directory import is_founder_typo_query
+            if is_founder_typo_query(query):
+                return True
+        except ImportError:
+            pass
         if any(re.search(p, query_lower) for p in OFF_TOPIC_PATTERNS):
             return False
         if match_canonical_route(query_lower):
@@ -399,12 +706,37 @@ class QueryRouter:
             return True
         if any(re.search(r'\b' + re.escape(k) + r'\b', query_lower) for k in DEPARTMENT_KEYWORDS):
             return True
+        if re.search(
+            r"\b(scope|apex|ewb|iucee|came|cie|literati|codestats|aws\s*sbg|robotics|nss|csi)\b",
+            query_lower,
+        ):
+            return True
 
-        if conversation_history and _is_generic_followup(query):
+        # Typo-normalized check for common misspellings
+        from conversational_intelligence import normalize_student_query
+        normalized_query = normalize_student_query(query_lower)
+        normalized_query = re.sub(r"\byr\b", "year", normalized_query)
+        normalized_query = re.sub(r"\bsubjekts?\b", "subjects", normalized_query)
+        normalized_query = re.sub(r"\blxmn\b", "laxman", normalized_query)
+        normalized_query = re.sub(r"\bredy\b", "reddy", normalized_query)
+        if (
+            match_canonical_route(normalized_query)
+            or any(re.search(r'\b' + re.escape(k) + r'\b', normalized_query) for k in GENERAL_INFO_KEYWORDS)
+            or any(re.search(r'\b' + re.escape(k) + r'\b', normalized_query) for k in DEPARTMENT_KEYWORDS)
+        ):
+            return True
+
+        if conversation_history and _is_generic_followup(query, conversation_history):
             for turn in reversed(conversation_history):
                 if turn.get("role") != "user":
                     continue
                 return self.is_in_scope(turn.get("content", ""))
+
+        # Allow percentage / metric verification challenges ("How can we assume 81% on what basis?")
+        if re.search(r"\b\d{2,3}\s*%", query_lower) and any(
+            w in query_lower for w in ("placement", "rate", "basis", "assume", "true", "placed", "excellence", "years")
+        ):
+            return True
 
         return False
 
@@ -439,6 +771,8 @@ class QueryRouter:
         # Check for department-specific queries — use word-boundary match to avoid false positives
         # e.g. "it" substring in "what is it" should not trigger IT department
         for keyword in DEPARTMENT_KEYWORDS:
+            if keyword == "ai" and re.search(r"\b(?:ai|llm|language)\s+(?:model|system|engine|chatbot|assistant|tool)\b", query_lower):
+                continue
             if re.search(r'\b' + re.escape(keyword) + r'\b', query_lower):
                 logger.info(f"Query classified as 'department': matched keyword '{keyword}'")
                 return "department"
@@ -467,7 +801,9 @@ class QueryRouter:
         best_match_len = 0
 
         for route_key in WEBSITE_ROUTES:
-            if route_key in query_lower and len(route_key) > best_match_len:
+            if route_key in ("home", "pg", "ug", "it", "x"):
+                continue
+            if re.search(r'\b' + re.escape(route_key) + r'\b', query_lower) and len(route_key) > best_match_len:
                 best_match_key = route_key
                 best_match_len = len(route_key)
 
@@ -491,14 +827,27 @@ class QueryRouter:
             "homepage": "home",
             "main page": "home",
             "admission page": "admissions",
+            "admissions page": "admissions",
             "apply": "admissions",
+            "eligibility page": "eligibility",
+            "b-category page": "b-category",
+            "management quota": "b-category",
+            "counselling": "counselling",
+            "how to apply": "how-to-apply",
             "placement page": "placements",
-            "placement record": "placements",
+            "placements page": "placements",
+            "placement statistics": "placement-statistics",
+            "placement record": "placement-statistics",
+            "recruiters page": "recruiters",
+            "global certifications": "certifications",
+            "mous page": "mous",
             "contact page": "contact",
             "contact us": "contact",
             "fee structure": "fees",
             "fee details": "fees",
+            "fees page": "fees",
             "scholarship page": "scholarships",
+            "scholarships page": "scholarships",
             "naac page": "naac",
             "nirf page": "nirf",
             "research page": "research",
@@ -509,6 +858,13 @@ class QueryRouter:
             "events page": "events",
             "alumni page": "alumni",
             "careers page": "careers",
+            "rankings page": "rankings",
+            "facilities page": "facilities",
+            "regulations page": "regulations",
+            "timetable page": "timetable",
+            "syllabus page": "syllabus",
+            "clubs page": "clubs",
+            "governance page": "about",
         }
 
         for synonym, route_key in synonym_map.items():
@@ -531,6 +887,17 @@ class QueryRouter:
         best_match_len = 0
 
         for keyword, dept_name in DEPARTMENT_KEYWORDS.items():
+            if keyword == "ai" and re.search(r"\b(?:ai|llm|language)\s+(?:model|system|engine|chatbot|assistant|tool)\b", query_lower):
+                continue
+            if keyword == "it":
+                is_bare_it = re.sub(r"[^\w]", "", query_lower) == "it"
+                has_upper_it = bool(re.search(r"(?<![A-Za-z])(?:IT|I\.T\.)(?![A-Za-z])", query))
+                has_it_context = bool(re.search(
+                    r"\b(?:it\s+(?:dept|department|branch|hod|faculty|professors?|placements?|syllabus|fees?|fee|labs?|laboratories|students?|seats?|intake|cutoffs?|overview|curriculum|subjects?)|(?:dept|department|branch|hod|faculty|placements?|syllabus|fees?|labs?|overview)\s+(?:of|for|in)\s+it)\b",
+                    query_lower,
+                ))
+                if not (is_bare_it or has_upper_it or has_it_context):
+                    continue
             if re.search(r'\b' + re.escape(keyword) + r'\b', query_lower) and len(keyword) > best_match_len:
                 best_match_dept = dept_name
                 best_match_len = len(keyword)
@@ -555,3 +922,44 @@ class QueryRouter:
         normalized = re.sub(r"[^\w\s&-]", "", query.lower()).strip()
         normalized = re.sub(r"\s+", " ", normalized)
         return normalized in DEPARTMENT_KEYWORDS
+
+    def is_department_overview_query(self, query: str) -> bool:
+        """
+        True when the query asks for a general overview/introduction of a department
+        (e.g. "cse", "tell about cse", "tell me about ece department", "about aiml")
+        without narrowing to a specific sub-topic like placements, HOD, syllabus, labs,
+        cutoff ranks, fees, faculty, or events.
+        """
+        if self.is_bare_department_query(query):
+            return True
+        q = re.sub(r"[^\w\s&-]", " ", query.lower())
+        q = re.sub(r"\s+", " ", q).strip()
+        if not q:
+            return False
+
+        # Sub-topics that must keep routing to their specialized handlers / RAG
+        subtopic_blockers = (
+            "placement", "placements", "package", "recruiter", "recruiters", "company", "companies",
+            "hod", "hods", "head of department", "head of the department",
+            "heads of department", "heads of departments", "heads of the departments",
+            "department heads", "faculty", "professor", "professors", "staff", "teacher", "dr", "profile", "designation",
+            "lab", "labs", "laboratory", "laboratories",
+            "syllabus", "syallabus", "sylabus", "syllabi", "subject", "subjects", "curriculum",
+            "fee", "fees", "cutoff", "cutoffs", "rank", "eamcet", "eapcet", "admission", "eligibility",
+            "event", "events", "club", "clubs", "research", "project", "projects",
+            "achievement", "achievements", "mou", "mous", "internship", "internships",
+            "should i", "good", "worth it", "compare", "vs", "versus",
+        )
+        if any(re.search(r"\b" + re.escape(w) + r"\b", q) for w in subtopic_blockers):
+            return False
+
+        # Pass original query casing so uppercase department tokens like "IT" are preserved.
+        dept = self.extract_department(query)
+        if not dept:
+            return False
+
+        overview_patterns = [
+            r"^(?:tell\s+(?:me\s+)?about|about|overview\s+of|details\s+(?:about|of)|info(?:rmation)?\s+(?:on|about)|what\s+is|explain|describe|know\s+(?:more\s+)?about)\s+(?:the\s+)?[\w\s&-]+(?:\s+(?:department|dept|branch|program|programme|engineering))?$",
+            r"^(?:the\s+)?[\w\s&-]+\s+(?:department|dept|branch|program|programme)\s*(?:overview|details|info|information)?$",
+        ]
+        return any(re.match(pat, q) for pat in overview_patterns)

@@ -28,7 +28,7 @@ A production-ready AI-powered chatbot for MLR Institute of Technology (MLRIT) bu
 
 ## Prerequisites
 
-- Python 3.11 or higher
+- **Python 3.11 – 3.13** (verified on Windows Python `3.13.14` and Ubuntu `24.04` / Docker Python `3.12`)
 - pip (Python package manager)
 - A Groq API key ([get one here](https://console.groq.com/keys))
 
@@ -43,17 +43,36 @@ cd chatbot
 
 ### 2. Create a virtual environment (recommended)
 ```bash
-python -m venv venv
-# Windows
-venv\Scripts\activate
-# macOS/Linux
-source venv/bin/activate
+python -m venv .venv
+# Windows PowerShell:
+.\.venv\Scripts\Activate.ps1
+# macOS/Linux:
+source .venv/bin/activate
 ```
 
 ### 3. Install dependencies
-```bash
-pip install -r requirements.txt
-```
+
+Choose the procedure matching your environment:
+
+- **Windows (Local Development):**
+  ```powershell
+  pip install -r requirements.txt
+  # Or use the exact frozen Windows lockfile tested across all RAG/Groq suites:
+  pip install -r requirements-ec2.lock
+  ```
+- **Linux (Local / Ubuntu):**
+  ```bash
+  # Install CPU-only PyTorch first to avoid multi-GB CUDA downloads:
+  pip install torch --index-url https://download.pytorch.org/whl/cpu
+  pip install -r requirements.txt
+  ```
+- **Docker:**
+  ```bash
+  docker compose up --build
+  ```
+  *(Uses `python:3.12-slim`, installs CPU-only `torch` first, then `requirements.txt`.)*
+- **AWS EC2 (Ubuntu 24.04 Production/Demo):**
+  Use `sudo bash deploy/demo/setup-ec2.sh`, which installs CPU-only `torch` followed by `deploy/demo/requirements-ec2-linux.txt` (Linux-safe frozen lockfile matching `requirements-ec2.lock`).
 
 ### 4. Configure environment
 ```bash
