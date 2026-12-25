@@ -32,6 +32,7 @@ const ABOUT_NAV = [
     ],
   },
   { label: 'Internal Governance', href: '/about/internal-governance', sections: [] },
+  { label: 'Composition',         href: '/about/composition',         sections: [] },
 ];
 
 export default function AboutQuickNav({ active }: { active: string }) {
