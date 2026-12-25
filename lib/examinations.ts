@@ -13,15 +13,6 @@ export interface ExamNavItem {
 export const EXAMS_NAV: ExamNavItem[] = [
   { label: 'COE',                       href: '/examinations/coe'                   },
   { label: 'Circulars',                 href: '/examinations/circulars'             },
-  { label: 'Notifications',            href: '/examinations/notifications'         },
-  {
-    label: 'Timetables',
-    href: '/examinations/timetable',
-    children: [
-      { label: 'Internal',              href: '/examinations/timetable/internal'    },
-      { label: 'External',              href: '/examinations/timetable/external'    },
-    ],
-  },
   { label: 'Exam Fee & Results',        href: '/examinations/fee-results'           },
   { label: 'Student Verifications',     href: '/examinations/student-verifications' },
   { label: 'Citizen Charter',           href: '/examinations/citizen-charter'       },
