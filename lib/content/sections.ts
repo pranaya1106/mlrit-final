@@ -374,28 +374,28 @@ export const CONTENT_SECTIONS = {
         ],
         defaultItems: [
           {
-            id: 'sathvika',
-            key: '/videos/av1.mp4',
-            name: 'Sathvika',
-            title: 'CSIT \u00b7 MLRIT \u00b7 B.Tech CSE 2023',
+            id: 'voice-1',
+            key: '/videos/voice-1.mp4',
+            name: 'Shravya',
+            title: 'Placed at Infosys · MLRIT Placements',
             description:
-              'MLRIT was where I learned to think like an engineer \u2014 not just to code.',
+              'Practised on CodeChef and LeetCode, built strong fundamentals in DBMS, Java and OS, and backed it with hands-on projects — including a stock market predictor using machine learning.',
           },
           {
-            id: 'pranay',
-            key: '/videos/av2.mp4',
-            name: 'Dasam Pranay',
-            title: 'Aeronautical Engineering \u00b7 B.Tech AE 2023',
+            id: 'voice-2',
+            key: '/videos/voice-2.mp4',
+            name: 'CSE Student',
+            title: 'Computer Science & Engineering · Internship Selection',
             description:
-              'The aeronautical block at MLRIT is more than labs and lecture halls.',
+              'Selected for a bank-sponsored apprenticeship programme, thanks to the Training & Placement Cell’s resume building and mock interviews, and supportive CSE faculty. “MLRIT has provided the perfect balance between academics and career preparation.”',
           },
           {
-            id: 'pavani',
-            key: '/videos/av3.mp4',
-            name: 'Gopi Pavani',
-            title: 'Aerospace Engineer \u00b7 Safran \u00b7 B.Tech AE 2022',
+            id: 'voice-3',
+            key: '/videos/voice-3.mp4',
+            name: 'Placed Student',
+            title: 'Campus to Corporate · Industry-Ready Placements',
             description:
-              'MLRIT gave me the tools and confidence to walk into Safran from day one.',
+              'Credits the Training & Placement Cell and the department for the intensive training that led to this opportunity.',
           },
         ],
       },

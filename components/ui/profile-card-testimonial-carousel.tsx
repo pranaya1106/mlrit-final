@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type SyntheticEvent } from 'react';
 import Link from 'next/link';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Linkedin, Twitter, Youtube, Github, ChevronLeft, ChevronRight, Volume2, VolumeX } from 'lucide-react';
@@ -20,38 +20,37 @@ export interface Testimonial {
   githubUrl?: string;
 }
 
-// Real legacy alumni data — names match the actual videos in /public/videos.
-// (Earlier the wrong names were on av1/av2 so the captions never matched what the
-//  viewer saw on camera. This restores the legacy alumni.js mapping.)
+// Default clips (public/videos/voice-*.mp4). Captions are generic until the
+// speakers' names are confirmed — edit them in the admin.
 const DEFAULT_TESTIMONIALS: Testimonial[] = [
   {
-    name: 'Sathvika',
-    title: 'CSIT · MLRIT · B.Tech CSE 2023',
+    name: 'Shravya',
+    title: 'Placed at Infosys · MLRIT Placements',
     description:
-      'MLRIT was where I learned to think like an engineer — not just to code. The CSIT track, the late-night project rooms, and the mentors who actually picked up the phone made all the difference.',
-    videoUrl: '/videos/av1.mp4',
+      'Practised on CodeChef and LeetCode, built strong fundamentals in DBMS, Java and OS, and backed it with hands-on projects — including a stock market predictor using machine learning.',
+    videoUrl: '/videos/voice-1.mp4',
     linkedinUrl: '#',
     twitterUrl: '#',
     youtubeUrl: '#',
     githubUrl: '#',
   },
   {
-    name: 'Dasam Pranay',
-    title: 'Aeronautical Engineering · B.Tech AE 2023',
+    name: 'CSE Student',
+    title: 'Computer Science & Engineering · Internship Selection',
     description:
-      'The aeronautical block at MLRIT is more than labs and lecture halls — it is a working aerospace community. I joined for the degree and stayed for the people who pushed me into UAV research.',
-    videoUrl: '/videos/av2.mp4',
+      'Selected for a bank-sponsored apprenticeship programme, thanks to the Training & Placement Cell’s resume building and mock interviews, and supportive CSE faculty. “MLRIT has provided the perfect balance between academics and career preparation.”',
+    videoUrl: '/videos/voice-2.mp4',
     linkedinUrl: '#',
     twitterUrl: '#',
     youtubeUrl: '#',
     githubUrl: '#',
   },
   {
-    name: 'Gopi Pavani',
-    title: 'Aerospace Engineer · Safran · B.Tech AE 2022',
+    name: 'Placed Student',
+    title: 'Campus to Corporate · Industry-Ready Placements',
     description:
-      'MLRIT gave me the tools and confidence to walk into Safran from day one. The aero labs, the mentorship and the projects we ran together — it all compounded into a career I am proud of.',
-    videoUrl: '/videos/av3.mp4',
+      'Credits the Training & Placement Cell and the department for the intensive training that led to this opportunity.',
+    videoUrl: '/videos/voice-3.mp4',
     linkedinUrl: '#',
     twitterUrl: '#',
     youtubeUrl: '#',
@@ -67,7 +66,6 @@ export interface TestimonialCarouselProps {
 export function TestimonialCarousel({ className, testimonials = DEFAULT_TESTIMONIALS }: TestimonialCarouselProps) {
   const [currentIndex, setCurrentIndex] = useState(0);
   const [muted, setMuted] = useState(true);
-  const [paused, setPaused] = useState(false);
   const desktopVid = useRef<HTMLVideoElement | null>(null);
   const mobileVid  = useRef<HTMLVideoElement | null>(null);
   const rootRef = useRef<HTMLDivElement>(null);
@@ -93,30 +91,39 @@ export function TestimonialCarousel({ className, testimonials = DEFAULT_TESTIMON
     setCurrentIndex((i) => (i >= testimonials.length ? 0 : i));
   }, [testimonials.length]);
 
-  // Whenever the slide changes, force the videos to reload and play
+  // Each slide mounts a fresh <video> (AnimatePresence swaps it after the
+  // exit animation), so the new clip starts itself via autoPlay + onLoadedData.
+  // This effect only handles scrolling in/out of view and the mute toggle on
+  // the clip that is already mounted.
+  const inViewRef = useRef(false);
   useEffect(() => {
+    inViewRef.current = inView;
     [desktopVid.current, mobileVid.current].forEach((v) => {
       if (!v) return;
-      if (!inView) { v.pause(); return; }
-      // The desktop and mobile layouts are both mounted; only the one that is
-      // actually displayed should download its video.
-      if (v.offsetParent === null) return;
       v.muted = muted;
-      v.load();
+      if (!inView) { v.pause(); return; }
+      // Desktop and mobile layouts are both mounted; only the displayed one plays.
+      if (v.offsetParent === null) return;
       const p = v.play();
       if (p && p.catch) p.catch(() => {});
     });
-  }, [safeIndex, muted, inView]);
+  }, [muted, inView]);
 
-  // Auto-advance every 4 seconds. Pauses while the user is hovering / interacting
-  // so they can actually watch the alumni video.
-  useEffect(() => {
-    if (paused || !inView) return;
-    const t = window.setInterval(() => {
-      setCurrentIndex((i) => (i + 1) % testimonials.length);
-    }, 4000);
-    return () => window.clearInterval(t);
-  }, [paused, inView, testimonials.length]);
+  const startClip = (e: SyntheticEvent<HTMLVideoElement>) => {
+    const v = e.currentTarget;
+    if (!inViewRef.current || v.offsetParent === null) return;
+    v.currentTime = 0;
+    const p = v.play();
+    if (p && p.catch) p.catch(() => {});
+  };
+
+  // Advance when the clip finishes, not on a timer: these are 30-60 s
+  // testimonials, and a short timer cut every one off after a few seconds.
+  // A clip that fails to load is skipped after 4 s so the carousel never sticks.
+  const advance = () => {
+    if (testimonials.length > 1) setCurrentIndex((i) => (i + 1) % testimonials.length);
+  };
+  const onVideoError = () => { window.setTimeout(advance, 4000); };
 
   const handleNext = () => { setCurrentIndex((safeIndex + 1) % testimonials.length); };
   const handlePrev = () => { setCurrentIndex((safeIndex - 1 + testimonials.length) % testimonials.length); };
@@ -132,10 +139,6 @@ export function TestimonialCarousel({ className, testimonials = DEFAULT_TESTIMON
     <div
       ref={rootRef}
       className={cn('w-full max-w-5xl mx-auto px-4', className)}
-      onMouseEnter={() => setPaused(true)}
-      onMouseLeave={() => setPaused(false)}
-      onFocus={() => setPaused(true)}
-      onBlur={() => setPaused(false)}
     >
       {/* DESKTOP — video left, card right, video overlaps card edge */}
       <div className="hidden md:flex relative items-center">
@@ -155,7 +158,11 @@ export function TestimonialCarousel({ className, testimonials = DEFAULT_TESTIMON
                 className="w-full h-full object-cover"
                 poster={current.poster}
                 muted={muted}
-                loop
+                loop={testimonials.length < 2}
+                autoPlay
+                onLoadedData={startClip}
+                onEnded={advance}
+                onError={onVideoError}
                 playsInline
                 preload="metadata"
               >
@@ -231,7 +238,11 @@ export function TestimonialCarousel({ className, testimonials = DEFAULT_TESTIMON
                 className="w-full h-full object-cover"
                 poster={current.poster}
                 muted={muted}
-                loop
+                loop={testimonials.length < 2}
+                autoPlay
+                onLoadedData={startClip}
+                onEnded={advance}
+                onError={onVideoError}
                 playsInline
                 preload="metadata"
               >
